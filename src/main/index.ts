@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, Menu, shell } from 'electron';
 import { join } from 'node:path';
 import { registerIpc } from './ipc';
 
@@ -23,6 +23,16 @@ function createWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+
+  // Dev only: DevTools on Ctrl+Shift+I / F12 (the default menu that provided it is removed).
+  if (!app.isPackaged) {
+    mainWindow.webContents.on('before-input-event', (e, input) => {
+      if (input.type === 'keyDown' && (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))) {
+        mainWindow?.webContents.toggleDevTools();
+        e.preventDefault();
+      }
+    });
+  }
 
   // Never navigate the app window; open external links in the default browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -49,6 +59,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   void app.whenReady().then(() => {
+    // No application menu: its hidden mnemonics/accelerators (Alt+V = View, Alt+F = File,
+    // Ctrl+W = close, ...) would swallow keys that must reach the shell — e.g. Alt+V is
+    // Claude Code's image-paste key on Windows.
+    Menu.setApplicationMenu(null);
     const ptys = registerIpc(() => mainWindow);
 
     // Kill every PTY before quitting so no shells/claude processes are left behind.
