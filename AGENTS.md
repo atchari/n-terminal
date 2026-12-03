@@ -218,7 +218,9 @@ interface AppConfig {
 Bump `version` and write a migration whenever the schema changes.
 
 ### Behavior
-- **Sidebar**: lists projects; each project expands to show its tabs. `+` on a project opens a new tab in that folder. Projects can be reordered by drag.
+- **Sidebar**: lists projects (a project = a root folder); each project expands to show its terminals (e.g. frontend, backend). `+` on a project opens a new terminal at the project root. Projects can be reordered by drag. The tab bar shows the terminals of the selected project.
+- **Projects are saved** (owner decision, 2026-12-03): every project in the sidebar, and every terminal inside a project (title, last cwd, shell, startupCommand), is saved and comes back on restart. Restored terminals start their shell lazily, when first shown. Removing a project from the sidebar never deletes the folder.
+- **Remember the folder**: the shell reports its working directory on every prompt (OSC 9;9 via a small PowerShell/cmd prompt hook; OSC 7 is also accepted), so a terminal that `cd`s into `frontend/` reopens there next time. If the saved folder no longer exists, fall back to the project root, then home.
 - **Add Project**: button → folder picker → create a project from the folder name.
 - **Pin**: pinned tabs sort to the front of their group, show a pin icon, and the close button asks for confirmation. On restart, pinned tabs are recreated with the same cwd and run `startupCommand`.
 - **Color**: right-click a tab or project → color picker (8–10 preset colors plus custom hex). A tab's color shows as a thin strip on the left edge plus a background tint.
@@ -244,8 +246,8 @@ Ctrl+C must be sent to the PTY as SIGINT (it must not copy when there's no selec
 
 - **Phase 0 — Spike:** sparse-clone VS Code (§4.1), read the files in the table, and write a short summary in `docs/vscode-terminal-notes.md`. Then build one window, one xterm, one pwsh session using the same setup as VS Code. Pass the Thai tests in §4. **This is the gate.**
 - **Phase 1 — Tabs:** multiple tabs, tab bar, rename, close, shortcuts.
-- **Phase 2 — Projects:** sidebar, add project, grouping, open Claude here.
-- **Phase 3 — Pin & Color:** pin, colors, persistence, restore on startup.
+- **Phase 2 — Projects:** sidebar, add project, grouping, open Claude here, saving/restoring projects and their terminals (incl. last cwd).
+- **Phase 3 — Pin & Color:** pin tabs, colors, restoring pinned ungrouped tabs.
 - **Phase 4 — Polish:** settings UI, installer, app icon.
 
 At the end of each phase: `npm run typecheck` and `npm run lint` pass, then send the user a short summary (in Thai) and **wait for approval** before the next phase.

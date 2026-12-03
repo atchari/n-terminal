@@ -15,6 +15,7 @@ import * as pty from 'node-pty';
 import type { IPty, IWindowsPtyForkOptions } from 'node-pty';
 import { FlowControl } from '../shared/types';
 import type { PtyCreateOptions, PtyCreateResult, ShellKind, WindowsPtyInfo } from '../shared/types';
+import { shellIntegration } from './shell-integration';
 
 /** VS Code ShutdownConstants. */
 const enum ShutdownConstants {
@@ -153,14 +154,17 @@ export class PtyManager {
     if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
       throw new Error(`cwd is not a directory: ${cwd}`);
     }
-    const shell = resolveShell(opts.shell ?? defaultShell);
+    const kind = opts.shell ?? defaultShell;
+    const shell = resolveShell(kind);
+    const isPowerShell = /(?:^|[\\/])(?:pwsh|powershell)\.exe$/i.test(shell);
+    const launch = shellIntegration(kind, isPowerShell, buildEnv(this.getLocale(), this.appVersion));
     const useConpty = process.platform === 'win32' && getWindowsBuildNumber() >= 18309;
     const useConptyDll = useConpty && useConptyDllSetting;
     const ptyOptions: IWindowsPtyForkOptions = {
       // VS Code uses the executable basename as the name on Windows.
       name: shell.split(/[\\/]/).pop() ?? 'xterm-256color',
       cwd,
-      env: buildEnv(this.getLocale(), this.appVersion),
+      env: launch.env,
       cols: Math.max(1, Math.floor(opts.cols)),
       rows: Math.max(1, Math.floor(opts.rows)),
       useConpty,
@@ -170,7 +174,7 @@ export class PtyManager {
     };
 
     await this.throttleKillSpawn(useConpty, useConptyDll);
-    const proc = pty.spawn(shell, [], ptyOptions);
+    const proc = pty.spawn(shell, launch.args, ptyOptions);
     // node-pty only launches the shell after spawn() returns, so this is sent before it starts.
     // Makes console dialogs (e.g. sign-in prompts) appear in front of our window (conpty.dll only).
     if (useConptyDll && parentWindowHandle) {

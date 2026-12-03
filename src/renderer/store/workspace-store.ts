@@ -1,0 +1,295 @@
+import { create } from 'zustand';
+import type { AppConfig, Project, ShellKind, TabState } from '../../shared/types';
+
+/** Runtime tab state on top of what is persisted. */
+export interface Tab extends TabState {
+  renamed: boolean;
+  /** Title from the cwd folder name or OSC 0/2; shown whenever the user hasn't renamed the tab. */
+  autoTitle: string;
+  /** Shells are spawned lazily: a restored tab starts only when it is first shown. */
+  started: boolean;
+}
+
+export interface NewTabOptions {
+  projectId?: string | null;
+  cwd?: string;
+  shell?: ShellKind;
+  title?: string;
+  startupCommand?: string;
+}
+
+/** Key for "the group a tab belongs to"; ungrouped tabs share one key. */
+export const UNGROUPED = '__ungrouped__';
+export const groupKey = (projectId: string | null): string => projectId ?? UNGROUPED;
+
+interface WorkspaceState {
+  hydrated: boolean;
+  projects: Project[];
+  tabs: Tab[];
+  activeTabId: string | undefined;
+  /** Selected group in the sidebar (may have no tabs yet). null = Ungrouped. */
+  activeProjectId: string | null;
+  lastTabByGroup: Record<string, string>;
+  defaultShell: ShellKind;
+  sidebarVisible: boolean;
+
+  hydrate(config: AppConfig): void;
+  toPersisted(): Pick<AppConfig, 'projects' | 'tabs' | 'activeTabId'>;
+
+  addProject(path: string): string;
+  removeProject(id: string): void;
+  moveProject(id: string, toIndex: number): void;
+  toggleCollapsed(id: string): void;
+  selectProject(id: string | null): void;
+
+  newTab(opts?: NewTabOptions): string;
+  closeTab(id: string): void;
+  activate(id: string): void;
+  /** +1 = next, -1 = previous within the active group (wraps around). */
+  cycle(delta: 1 | -1): void;
+  rename(id: string, title: string): void;
+  setAutoTitle(id: string, title: string): void;
+  setCwd(id: string, cwd: string): void;
+  toggleSidebar(): void;
+}
+
+export function folderName(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : path;
+}
+
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string): string => p.replace(/[\\/]+$/, '').toLowerCase();
+  return norm(a) === norm(b);
+}
+
+function patch(tabs: Tab[], id: string, fn: (t: Tab) => Tab): Tab[] {
+  return tabs.map((t) => (t.id === id ? fn(t) : t));
+}
+
+/** Tabs of one group in display order. */
+export function tabsOf(tabs: Tab[], projectId: string | null): Tab[] {
+  return tabs.filter((t) => t.projectId === projectId).sort((a, b) => a.order - b.order);
+}
+
+export const useWorkspace = create<WorkspaceState>((set, get) => ({
+  hydrated: false,
+  projects: [],
+  tabs: [],
+  activeTabId: undefined,
+  activeProjectId: null,
+  lastTabByGroup: {},
+  defaultShell: 'pwsh',
+  sidebarVisible: true,
+
+  hydrate(config) {
+    const projects = [...config.projects].sort((a, b) => a.order - b.order);
+    const tabs: Tab[] = config.tabs.map((t) => ({
+      ...t,
+      renamed: t.renamed === true,
+      autoTitle: t.renamed ? folderName(t.cwd) : t.title,
+      started: false,
+    }));
+    set({ hydrated: true, projects, tabs, defaultShell: config.settings.defaultShell });
+
+    const saved = config.activeTabId && tabs.find((t) => t.id === config.activeTabId);
+    if (saved) {
+      get().activate(saved.id);
+    } else if (projects.length > 0) {
+      get().selectProject(projects[0].id);
+    } else {
+      get().newTab({ projectId: null });
+    }
+  },
+
+  toPersisted() {
+    const { projects, tabs, activeTabId } = get();
+    const kept = tabs.filter((t) => t.projectId !== null || t.pinned);
+    return {
+      projects: projects.map((p, i) => ({ ...p, order: i })),
+      tabs: kept.map((t) => {
+        const out: TabState = {
+          id: t.id,
+          projectId: t.projectId,
+          title: t.title,
+          renamed: t.renamed,
+          cwd: t.cwd,
+          shell: t.shell,
+          pinned: t.pinned,
+          order: t.order,
+        };
+        if (t.color) {
+          out.color = t.color;
+        }
+        if (t.startupCommand) {
+          out.startupCommand = t.startupCommand;
+        }
+        return out;
+      }),
+      activeTabId: kept.some((t) => t.id === activeTabId) ? activeTabId : undefined,
+    };
+  },
+
+  addProject(path) {
+    const existing = get().projects.find((p) => samePath(p.path, path));
+    if (existing) {
+      get().selectProject(existing.id);
+      return existing.id;
+    }
+    const project: Project = {
+      id: crypto.randomUUID(),
+      name: folderName(path),
+      path,
+      collapsed: false,
+      order: get().projects.length,
+    };
+    set({ projects: [...get().projects, project] });
+    // A new project starts with one terminal at its root.
+    get().newTab({ projectId: project.id });
+    return project.id;
+  },
+
+  removeProject(id) {
+    const { projects, tabs, activeProjectId } = get();
+    set({
+      projects: projects.filter((p) => p.id !== id).map((p, i) => ({ ...p, order: i })),
+      // Closing the tabs unmounts their TerminalViews, which kills the shells.
+      tabs: tabs.filter((t) => t.projectId !== id),
+    });
+    if (activeProjectId === id) {
+      const next = get().projects[0];
+      if (next) {
+        get().selectProject(next.id);
+      } else {
+        get().selectProject(null);
+      }
+    }
+  },
+
+  moveProject(id, toIndex) {
+    const projects = [...get().projects];
+    const from = projects.findIndex((p) => p.id === id);
+    if (from === -1) {
+      return;
+    }
+    const [moved] = projects.splice(from, 1);
+    projects.splice(Math.max(0, Math.min(toIndex, projects.length)), 0, moved);
+    set({ projects: projects.map((p, i) => ({ ...p, order: i })) });
+  },
+
+  toggleCollapsed(id) {
+    set({ projects: get().projects.map((p) => (p.id === id ? { ...p, collapsed: !p.collapsed } : p)) });
+  },
+
+  selectProject(id) {
+    const { tabs, lastTabByGroup } = get();
+    const group = tabsOf(tabs, id);
+    const remembered = group.find((t) => t.id === lastTabByGroup[groupKey(id)]);
+    const target = remembered ?? group[0];
+    if (target) {
+      get().activate(target.id);
+    } else {
+      set({ activeProjectId: id, activeTabId: undefined });
+    }
+  },
+
+  newTab(opts = {}) {
+    const { tabs, projects, activeProjectId, defaultShell } = get();
+    const projectId = opts.projectId !== undefined ? opts.projectId : activeProjectId;
+    const project = projects.find((p) => p.id === projectId);
+    // New terminals open at the project root (or home for ungrouped tabs).
+    const cwd = opts.cwd ?? project?.path ?? '';
+    const autoTitle = cwd ? folderName(cwd) : 'Terminal';
+    const group = tabsOf(tabs, project ? project.id : null);
+    const tab: Tab = {
+      id: crypto.randomUUID(),
+      projectId: project ? project.id : null,
+      title: opts.title ?? autoTitle,
+      renamed: opts.title !== undefined,
+      autoTitle,
+      cwd,
+      shell: opts.shell ?? defaultShell,
+      pinned: false,
+      order: group.length > 0 ? Math.max(...group.map((t) => t.order)) + 1 : 0,
+      started: false,
+    };
+    if (opts.startupCommand) {
+      tab.startupCommand = opts.startupCommand;
+    }
+    set({ tabs: [...tabs, tab] });
+    get().activate(tab.id);
+    return tab.id;
+  },
+
+  closeTab(id) {
+    const { tabs, activeTabId } = get();
+    const tab = tabs.find((t) => t.id === id);
+    if (!tab) {
+      return;
+    }
+    const group = tabsOf(tabs, tab.projectId);
+    const index = group.findIndex((t) => t.id === id);
+    set({ tabs: tabs.filter((t) => t.id !== id) });
+    if (activeTabId === id) {
+      const rest = group.filter((t) => t.id !== id);
+      // Prefer the tab to the right, like most tab UIs; stay in the same project.
+      const next = rest[Math.min(index, rest.length - 1)];
+      if (next) {
+        get().activate(next.id);
+      } else {
+        set({ activeTabId: undefined, activeProjectId: tab.projectId });
+      }
+    }
+  },
+
+  activate(id) {
+    const tab = get().tabs.find((t) => t.id === id);
+    if (!tab) {
+      return;
+    }
+    set({
+      activeTabId: id,
+      activeProjectId: tab.projectId,
+      lastTabByGroup: { ...get().lastTabByGroup, [groupKey(tab.projectId)]: id },
+      tabs: tab.started ? get().tabs : patch(get().tabs, id, (t) => ({ ...t, started: true })),
+    });
+  },
+
+  cycle(delta) {
+    const { tabs, activeTabId, activeProjectId } = get();
+    const group = tabsOf(tabs, activeProjectId);
+    if (group.length < 2) {
+      return;
+    }
+    const i = group.findIndex((t) => t.id === activeTabId);
+    get().activate(group[(i + delta + group.length) % group.length].id);
+  },
+
+  rename(id, title) {
+    const trimmed = title.trim();
+    set({
+      tabs: patch(get().tabs, id, (t) =>
+        // An empty name reverts to the automatic title.
+        trimmed ? { ...t, title: trimmed, renamed: true } : { ...t, title: t.autoTitle, renamed: false },
+      ),
+    });
+  },
+
+  setAutoTitle(id, title) {
+    set({
+      tabs: patch(get().tabs, id, (t) => ({ ...t, autoTitle: title, title: t.renamed ? t.title : title })),
+    });
+  },
+
+  setCwd(id, cwd) {
+    const tab = get().tabs.find((t) => t.id === id);
+    if (!tab || samePath(tab.cwd, cwd)) {
+      return;
+    }
+    set({ tabs: patch(get().tabs, id, (t) => ({ ...t, cwd })) });
+  },
+
+  toggleSidebar() {
+    set({ sidebarVisible: !get().sidebarVisible });
+  },
+}));

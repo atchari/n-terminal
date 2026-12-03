@@ -3,6 +3,7 @@ import type { AppSettings, ShellKind } from '../../shared/types';
 import { createXterm } from '../lib/xterm-setup';
 import type { ActiveRenderer, XtermHandle } from '../lib/xterm-setup';
 import { ackData, attachSession } from '../lib/pty-bus';
+import { registerCwdTracking } from '../lib/cwd-tracking';
 
 export interface TerminalStatus {
   renderer: ActiveRenderer;
@@ -19,6 +20,8 @@ interface Callbacks {
   /** The shell started; `cwd` is the directory it actually started in. */
   onReady?: (cwd: string) => void;
   onExit?: (exitCode: number) => void;
+  /** The shell reported a new working directory (OSC 9;9 / OSC 7). */
+  onCwd?: (cwd: string) => void;
 }
 
 interface Props extends Callbacks {
@@ -26,6 +29,10 @@ interface Props extends Callbacks {
   /** Empty/undefined = the user's home directory. */
   cwd?: string;
   shell?: ShellKind;
+  /** Tried when `cwd` no longer exists (e.g. the project root), before falling back to home. */
+  fallbackCwd?: string;
+  /** Typed into the shell once it is ready, e.g. "claude". */
+  startupCommand?: string;
   visible: boolean;
   /** Bump to move keyboard focus into this terminal (when visible). */
   focusToken?: number;
@@ -40,18 +47,20 @@ function killQuietly(id: string): void {
  * One xterm + one PTY for the lifetime of the component. Hidden with CSS (never destroyed) when
  * the tab is not active; refit + focus when it becomes visible again. Unmount = dispose + kill.
  */
-export function TerminalView({ settings, cwd, shell, visible, focusToken, onStatus, onTitle, onReady, onExit }: Props) {
+export function TerminalView(props: Props) {
+  const { settings, cwd, shell, fallbackCwd, startupCommand, visible, focusToken } = props;
+  const { onStatus, onTitle, onReady, onExit, onCwd } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<XtermHandle | undefined>(undefined);
   const fitRef = useRef<(() => void) | undefined>(undefined);
   const callbacksRef = useRef<Callbacks>({});
   const settingsRef = useRef(settings);
   // cwd/shell only seed the spawn; later prop changes (e.g. the resolved cwd) must not respawn.
-  const spawnRef = useRef({ cwd, shell });
+  const spawnRef = useRef({ cwd, shell, fallbackCwd, startupCommand });
 
   useEffect(() => {
-    callbacksRef.current = { onStatus, onTitle, onReady, onExit };
-  }, [onStatus, onTitle, onReady, onExit]);
+    callbacksRef.current = { onStatus, onTitle, onReady, onExit, onCwd };
+  }, [onStatus, onTitle, onReady, onExit, onCwd]);
 
   // Created once on mount; settings changes are applied live below.
   useEffect(() => {
@@ -105,6 +114,7 @@ export function TerminalView({ settings, cwd, shell, visible, focusToken, onStat
     });
 
     term.onTitleChange((title) => callbacksRef.current.onTitle?.(title));
+    registerCwdTracking(term, (path) => callbacksRef.current.onCwd?.(path));
 
     // Copy/paste: Ctrl+Shift+C / Ctrl+Shift+V. Ctrl+C copies only when there is a selection;
     // otherwise it goes to the PTY as ^C (SIGINT).
@@ -144,8 +154,31 @@ export function TerminalView({ settings, cwd, shell, visible, focusToken, onStat
       }
     });
 
-    void window.nterm.pty
-      .create({ cwd: spawnRef.current.cwd || undefined, shell: spawnRef.current.shell, cols: Math.max(1, term.cols), rows: Math.max(1, term.rows) })
+    const spawn = spawnRef.current;
+    const candidates = [spawn.cwd, spawn.fallbackCwd, undefined].filter(
+      (c, i, all) => c !== '' && all.indexOf(c) === i,
+    );
+    const create = async (): Promise<Awaited<ReturnType<typeof window.nterm.pty.create>>> => {
+      let lastError: unknown;
+      for (const c of candidates) {
+        try {
+          return await window.nterm.pty.create({
+            cwd: c,
+            shell: spawn.shell,
+            cols: Math.max(1, term.cols),
+            rows: Math.max(1, term.rows),
+          });
+        } catch (e) {
+          lastError = e;
+          if (c) {
+            term.write(`[33mFolder not found: ${c}[0m
+`);
+          }
+        }
+      }
+      throw lastError;
+    };
+    void create()
       .then((res) => {
         if (disposed) {
           killQuietly(res.sessionId);
@@ -169,6 +202,9 @@ export function TerminalView({ settings, cwd, shell, visible, focusToken, onStat
         );
         // Sync size in case it changed while spawning.
         window.nterm.pty.resize(id, term.cols, term.rows);
+        if (spawn.startupCommand) {
+          window.nterm.pty.write(id, `${spawn.startupCommand}`);
+        }
         emit();
       })
       .catch((e: unknown) => {

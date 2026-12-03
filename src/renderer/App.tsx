@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RendererKind, VersionInfo } from '../shared/types';
+import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
 import type { TerminalStatus } from './components/TerminalView';
-import { useConfigStore } from './store/config-store';
-import { folderName, useTabsStore } from './store/tabs-store';
+import { persistNow, useConfigStore } from './store/config-store';
+import { folderName, tabsOf, useWorkspace } from './store/workspace-store';
 
 /** Shells set the console title to their own executable path; that's noise, keep the folder name. */
 function isUsefulTitle(title: string): boolean {
@@ -18,15 +19,7 @@ export function App() {
   const load = useConfigStore((s) => s.load);
   const updateSettings = useConfigStore((s) => s.updateSettings);
 
-  const tabs = useTabsStore((s) => s.tabs);
-  const activeId = useTabsStore((s) => s.activeId);
-  const newTab = useTabsStore((s) => s.newTab);
-  const closeTab = useTabsStore((s) => s.closeTab);
-  const activate = useTabsStore((s) => s.activate);
-  const rename = useTabsStore((s) => s.rename);
-  const setAutoTitle = useTabsStore((s) => s.setAutoTitle);
-  const setCwd = useTabsStore((s) => s.setCwd);
-
+  const ws = useWorkspace();
   const [versions, setVersions] = useState<VersionInfo | undefined>();
   const [statuses, setStatuses] = useState<Record<string, TerminalStatus>>({});
   const [focusToken, setFocusToken] = useState(0);
@@ -34,16 +27,20 @@ export function App() {
 
   useEffect(() => {
     void load().then(() => {
-      if (useTabsStore.getState().tabs.length === 0) {
-        useTabsStore.getState().newTab({ shell: useConfigStore.getState().config.settings.defaultShell });
-      }
+      useWorkspace.getState().hydrate(useConfigStore.getState().config);
+      // Save whenever projects/terminals change (main debounces and writes atomically).
+      useWorkspace.subscribe((s, prev) => {
+        if (s.projects !== prev.projects || s.tabs !== prev.tabs || s.activeTabId !== prev.activeTabId) {
+          persistNow();
+        }
+      });
     });
     void window.nterm.app.versions().then(setVersions);
   }, [load]);
 
-  const doClose = useCallback(
+  const closeTab = useCallback(
     (id: string) => {
-      closeTab(id);
+      useWorkspace.getState().closeTab(id);
       setStatuses((s) => {
         const next = { ...s };
         delete next[id];
@@ -51,8 +48,48 @@ export function App() {
       });
       refocus();
     },
-    [closeTab, refocus],
+    [refocus],
   );
+
+  const newTerminal = useCallback(
+    (projectId?: string | null) => {
+      useWorkspace.getState().newTab(projectId === undefined ? {} : { projectId });
+      refocus();
+    },
+    [refocus],
+  );
+
+  const openClaude = useCallback(
+    (projectId?: string | null) => {
+      useWorkspace.getState().newTab({ ...(projectId === undefined ? {} : { projectId }), startupCommand: 'claude' });
+      refocus();
+    },
+    [refocus],
+  );
+
+  const addProject = useCallback(async () => {
+    const path = await window.nterm.dialog.pickFolder();
+    if (path) {
+      useWorkspace.getState().addProject(path);
+      refocus();
+    }
+  }, [refocus]);
+
+  const removeProject = useCallback((id: string) => {
+    const st = useWorkspace.getState();
+    const project = st.projects.find((p) => p.id === id);
+    const count = tabsOf(st.tabs, id).length;
+    if (!project) {
+      return;
+    }
+    const msg =
+      count > 0
+        ? `Remove "${project.name}" from the sidebar and close its ${count} terminal(s)?\nThe folder itself is not deleted.`
+        : `Remove "${project.name}" from the sidebar?\nThe folder itself is not deleted.`;
+    if (window.confirm(msg)) {
+      st.removeProject(id);
+    }
+  }, []);
 
   // App shortcuts run in the capture phase so xterm never sees them.
   useEffect(() => {
@@ -61,17 +98,21 @@ export function App() {
         return;
       }
       const key = e.key.toLowerCase();
-      const st = useTabsStore.getState();
+      const st = useWorkspace.getState();
       let handled = true;
       if (key === 't' && !e.shiftKey) {
-        st.newTab();
-        refocus();
+        newTerminal();
       } else if (key === 'w' && !e.shiftKey) {
-        if (st.activeId) {
-          doClose(st.activeId);
+        if (st.activeTabId) {
+          closeTab(st.activeTabId);
         }
       } else if (e.key === 'Tab') {
         st.cycle(e.shiftKey ? -1 : 1);
+        refocus();
+      } else if (key === 'l' && e.shiftKey) {
+        openClaude();
+      } else if (key === 'b' && !e.shiftKey) {
+        st.toggleSidebar();
         refocus();
       } else {
         handled = false;
@@ -83,73 +124,112 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [doClose, refocus]);
+  }, [closeTab, newTerminal, openClaude, refocus]);
 
-  if (!loaded) {
+  if (!loaded || !ws.hydrated) {
     return null;
   }
 
-  const status = activeId ? statuses[activeId] : undefined;
+  const status = ws.activeTabId ? statuses[ws.activeTabId] : undefined;
+  const groupTabs = tabsOf(ws.tabs, ws.activeProjectId);
+  const activeProject = ws.projects.find((p) => p.id === ws.activeProjectId);
 
   return (
-    <div className="app">
-      <TabBar
-        tabs={tabs}
-        activeId={activeId}
-        onActivate={(id) => {
-          activate(id);
-          refocus();
-        }}
-        onClose={doClose}
-        onRename={rename}
-        onNew={() => {
-          newTab();
-          refocus();
-        }}
-      />
-      <main className="terminal-area">
-        {tabs.map((tab) => (
-          <TerminalView
-            key={tab.id}
-            settings={settings}
-            // The cwd prop only seeds the spawn; later setCwd() must not respawn the shell.
-            cwd={tab.cwd === '' ? undefined : tab.cwd}
-            shell={tab.shell}
-            visible={tab.id === activeId}
-            focusToken={focusToken}
-            onStatus={(s) => setStatuses((prev) => ({ ...prev, [tab.id]: s }))}
-            onReady={(cwd) => {
-              if (!tab.cwd) {
-                setCwd(tab.id, cwd);
-                setAutoTitle(tab.id, folderName(cwd));
-              }
-            }}
-            onTitle={(title) => {
-              if (isUsefulTitle(title)) {
-                setAutoTitle(tab.id, title);
-              }
-            }}
-            onExit={(code) => {
-              // Like Windows Terminal's "graceful" close: clean exits close the tab; errors stay visible.
-              if (code === 0) {
-                doClose(tab.id);
-              }
-            }}
-          />
-        ))}
-        {tabs.length === 0 && (
-          <div className="empty-state">
-            <button
-              onClick={() => {
-                newTab({ shell: settings.defaultShell });
-                refocus();
-              }}
-            >
-              New terminal <kbd>Ctrl+T</kbd>
-            </button>
-          </div>
-        )}
-      </main>
+    <div className={`app${ws.sidebarVisible ? '' : ' sidebar-hidden'}`}>
+      {ws.sidebarVisible && (
+        <Sidebar
+          projects={ws.projects}
+          tabs={ws.tabs}
+          activeTabId={ws.activeTabId}
+          activeProjectId={ws.activeProjectId}
+          onAddProject={() => void addProject()}
+          onSelectProject={(id) => {
+            ws.selectProject(id);
+            refocus();
+          }}
+          onToggleCollapsed={ws.toggleCollapsed}
+          onRemoveProject={removeProject}
+          onMoveProject={ws.moveProject}
+          onNewTerminal={newTerminal}
+          onOpenClaude={openClaude}
+          onActivateTab={(id) => {
+            ws.activate(id);
+            refocus();
+          }}
+          onCloseTab={closeTab}
+          onRenameTab={ws.rename}
+        />
+      )}
+      <div className="main-column">
+        <TabBar
+          tabs={groupTabs}
+          activeId={ws.activeTabId}
+          onActivate={(id) => {
+            ws.activate(id);
+            refocus();
+          }}
+          onClose={closeTab}
+          onRename={ws.rename}
+          onNew={() => newTerminal()}
+          onOpenClaude={() => openClaude()}
+        />
+        <main className="terminal-area">
+          {ws.tabs
+            .filter((tab) => tab.started)
+            .map((tab) => {
+              const project = ws.projects.find((p) => p.id === tab.projectId);
+              return (
+                <TerminalView
+                  key={tab.id}
+                  settings={settings}
+                  cwd={tab.cwd === '' ? undefined : tab.cwd}
+                  fallbackCwd={project?.path}
+                  shell={tab.shell}
+                  startupCommand={tab.startupCommand}
+                  visible={tab.id === ws.activeTabId}
+                  focusToken={focusToken}
+                  onStatus={(s) => setStatuses((prev) => ({ ...prev, [tab.id]: s }))}
+                  onReady={(cwd) => {
+                    ws.setCwd(tab.id, cwd);
+                    if (!tab.cwd) {
+                      ws.setAutoTitle(tab.id, folderName(cwd));
+                    }
+                  }}
+                  onCwd={(cwd) => {
+                    ws.setCwd(tab.id, cwd);
+                    ws.setAutoTitle(tab.id, folderName(cwd));
+                  }}
+                  onTitle={(title) => {
+                    if (isUsefulTitle(title)) {
+                      ws.setAutoTitle(tab.id, title);
+                    }
+                  }}
+                  onExit={(code) => {
+                    // Like Windows Terminal's "graceful" close: clean exits close the tab; errors stay visible.
+                    if (code === 0) {
+                      closeTab(tab.id);
+                    }
+                  }}
+                />
+              );
+            })}
+          {!ws.activeTabId && (
+            <div className="empty-state">
+              <div className="empty-title">{activeProject ? activeProject.name : 'No terminal open'}</div>
+              {activeProject && <div className="empty-path">{activeProject.path}</div>}
+              <div className="empty-actions">
+                <button onClick={() => newTerminal()}>
+                  New terminal <kbd>Ctrl+T</kbd>
+                </button>
+                <button onClick={() => openClaude()}>
+                  ✳ Open Claude here <kbd>Ctrl+Shift+L</kbd>
+                </button>
+                {!activeProject && <button onClick={() => void addProject()}>Add project folder…</button>}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
       <footer className="status-bar">
         <span title="Renderer actually in use">
           renderer: <b>{status?.renderer ?? '…'}</b>
@@ -163,7 +243,6 @@ export function App() {
               conpty: {status?.useConptyDll === undefined ? '…' : status.useConptyDll ? 'bundled dll' : 'Windows inbox'}
             </span>
             <span>Win build {versions.windowsBuild}</span>
-            <span>Electron {versions.electron}</span>
           </>
         )}
         {status?.exited !== undefined && <span className="exited">exited ({status.exited})</span>}
@@ -192,7 +271,7 @@ export function App() {
             }}
           />
         </label>
-        <label title="Use node-pty's bundled conpty.dll (VS Code default) for new tabs, instead of Windows' inbox ConPTY">
+        <label title="Use node-pty's bundled conpty.dll (VS Code default) for new terminals, instead of Windows' inbox ConPTY">
           <input
             type="checkbox"
             checked={settings.useConptyDll}

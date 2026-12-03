@@ -1,11 +1,12 @@
 import { app } from 'electron';
-import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { promises as fs, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { DEFAULT_CONFIG, DEFAULT_SETTINGS } from '../shared/types';
-import type { AppConfig, AppSettings, RendererKind, ShellKind } from '../shared/types';
+import type { AppConfig, AppSettings, Project, RendererKind, ShellKind, TabState } from '../shared/types';
 
 const SHELLS: readonly ShellKind[] = ['pwsh', 'powershell', 'cmd', 'wsl'];
 const RENDERERS: readonly RendererKind[] = ['auto', 'webgl', 'dom'];
+const SAVE_DEBOUNCE_MS = 300;
 
 function configPath(): string {
   return join(app.getPath('userData'), 'config.json');
@@ -24,6 +25,10 @@ const isPositive = (v: unknown): v is number => typeof v === 'number' && Number.
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isShell = (v: unknown): v is ShellKind => SHELLS.includes(v as ShellKind);
 const isRenderer = (v: unknown): v is RendererKind => RENDERERS.includes(v as RendererKind);
+const isAbsPath = (v: unknown): v is string => isString(v) && v.length < 4096 && isAbsolute(v);
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const isId = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v);
+const isOrder = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 export function sanitizeSettings(raw: unknown): AppSettings {
   const s = isRecord(raw) ? raw : {};
@@ -38,22 +43,77 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   };
 }
 
-/** Validates/migrates whatever is on disk into the current schema. */
+function sanitizeProject(raw: unknown, index: number): Project | undefined {
+  if (!isRecord(raw) || !isId(raw['id']) || !isAbsPath(raw['path'])) {
+    return undefined;
+  }
+  const p: Project = {
+    id: raw['id'],
+    name: isString(raw['name']) ? raw['name'].slice(0, 200) : raw['path'],
+    path: raw['path'],
+    collapsed: isBool(raw['collapsed']) ? raw['collapsed'] : false,
+    order: isOrder(raw['order']) ? raw['order'] : index,
+  };
+  if (isColor(raw['color'])) {
+    p.color = raw['color'];
+  }
+  return p;
+}
+
+function sanitizeTab(raw: unknown, index: number, projectIds: Set<string>): TabState | undefined {
+  if (!isRecord(raw) || !isId(raw['id']) || !isAbsPath(raw['cwd'])) {
+    return undefined;
+  }
+  const projectId = raw['projectId'];
+  const t: TabState = {
+    id: raw['id'],
+    projectId: isId(projectId) && projectIds.has(projectId) ? projectId : null,
+    title: isString(raw['title']) ? raw['title'].slice(0, 200) : 'Terminal',
+    renamed: raw['renamed'] === true,
+    cwd: raw['cwd'],
+    shell: pick(raw['shell'], isShell, DEFAULT_SETTINGS.defaultShell),
+    pinned: raw['pinned'] === true,
+    order: isOrder(raw['order']) ? raw['order'] : index,
+  };
+  if (isColor(raw['color'])) {
+    t.color = raw['color'];
+  }
+  if (isString(raw['startupCommand'])) {
+    t.startupCommand = raw['startupCommand'].slice(0, 1000);
+  }
+  // Only project terminals and pinned tabs are persisted.
+  return t.projectId !== null || t.pinned ? t : undefined;
+}
+
+/** Validates/migrates whatever is on disk (or comes over IPC) into the current schema. */
 export function sanitizeConfig(raw: unknown): AppConfig {
   if (!isRecord(raw)) {
     return structuredClone(DEFAULT_CONFIG);
   }
   // Only version 1 exists so far; future migrations go here, keyed on raw.version.
-  return {
+  const projects = (Array.isArray(raw['projects']) ? raw['projects'] : [])
+    .map(sanitizeProject)
+    .filter((p): p is Project => p !== undefined);
+  const projectIds = new Set(projects.map((p) => p.id));
+  const tabs = (Array.isArray(raw['tabs']) ? raw['tabs'] : [])
+    .map((t, i) => sanitizeTab(t, i, projectIds))
+    .filter((t): t is TabState => t !== undefined);
+  const config: AppConfig = {
     version: 1,
-    // Projects/tabs are validated in detail once Phase 2/3 use them.
-    projects: Array.isArray(raw['projects']) ? (raw['projects'] as AppConfig['projects']) : [],
-    tabs: Array.isArray(raw['tabs']) ? (raw['tabs'] as AppConfig['tabs']) : [],
+    projects,
+    tabs,
     settings: sanitizeSettings(raw['settings']),
   };
+  if (isId(raw['activeTabId']) && tabs.some((t) => t.id === raw['activeTabId'])) {
+    config.activeTabId = raw['activeTabId'];
+  }
+  return config;
 }
 
 let cache: AppConfig | undefined;
+let dirty = false;
+let timer: NodeJS.Timeout | undefined;
+let writeChain: Promise<void> = Promise.resolve();
 
 export async function loadConfig(): Promise<AppConfig> {
   if (cache) {
@@ -68,20 +128,49 @@ export async function loadConfig(): Promise<AppConfig> {
   return cache;
 }
 
-let writeChain: Promise<void> = Promise.resolve();
+function tmpPath(kind: 'async' | 'sync'): string {
+  return `${configPath()}.${process.pid}.${kind}.tmp`;
+}
 
-/** Atomic write: temp file, then rename. Writes are serialized. */
-export function saveConfig(config: unknown): Promise<void> {
-  const clean = sanitizeConfig(config);
-  cache = clean;
-  writeChain = writeChain.then(async () => {
-    const target = configPath();
-    const tmp = `${target}.${process.pid}.tmp`;
-    await fs.mkdir(app.getPath('userData'), { recursive: true });
-    await fs.writeFile(tmp, JSON.stringify(clean, null, 2), 'utf8');
-    await fs.rename(tmp, target);
-  }).catch((e: unknown) => {
-    console.error('Failed to save config', e);
-  });
-  return writeChain;
+/** Saves are debounced; the file is written atomically (temp file, then rename). */
+export function saveConfig(config: unknown): void {
+  cache = sanitizeConfig(config);
+  dirty = true;
+  if (timer) {
+    clearTimeout(timer);
+  }
+  timer = setTimeout(() => {
+    timer = undefined;
+    if (!dirty || !cache) {
+      return;
+    }
+    dirty = false;
+    const text = JSON.stringify(cache, null, 2);
+    writeChain = writeChain
+      .then(async () => {
+        await fs.mkdir(app.getPath('userData'), { recursive: true });
+        await fs.writeFile(tmpPath('async'), text, 'utf8');
+        await fs.rename(tmpPath('async'), configPath());
+      })
+      .catch((e: unknown) => console.error('Failed to save config', e));
+  }, SAVE_DEBOUNCE_MS);
+}
+
+/** Write any pending change synchronously; called right before the app quits. */
+export function flushConfigSync(): void {
+  if (timer) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  if (!dirty || !cache) {
+    return;
+  }
+  dirty = false;
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true });
+    writeFileSync(tmpPath('sync'), JSON.stringify(cache, null, 2), 'utf8');
+    renameSync(tmpPath('sync'), configPath());
+  } catch (e) {
+    console.error('Failed to flush config', e);
+  }
 }

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu, shell } from 'electron';
 import { join } from 'node:path';
 import { registerIpc } from './ipc';
+import { flushConfigSync } from './store';
 
 let mainWindow: BrowserWindow | undefined;
 
@@ -66,9 +67,13 @@ if (!app.requestSingleInstanceLock()) {
     const ptys = registerIpc(() => mainWindow);
 
     // Kill every PTY before quitting so no shells/claude processes are left behind.
-    app.on('before-quit', () => ptys.killAll());
+    app.on('before-quit', () => {
+      ptys.killAll();
+      flushConfigSync();
+    });
     app.on('window-all-closed', () => {
       ptys.killAll();
+      flushConfigSync();
       app.quit();
     });
 

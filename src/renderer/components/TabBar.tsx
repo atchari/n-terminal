@@ -1,37 +1,33 @@
 import { useState } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
-import type { Tab } from '../store/tabs-store';
+import type { Tab } from '../store/workspace-store';
+import { EditableTitle } from './EditableTitle';
 
 interface Props {
+  /** Tabs of the active project (or of Ungrouped). */
   tabs: Tab[];
   activeId: string | undefined;
   onActivate(id: string): void;
   onClose(id: string): void;
   onRename(id: string, title: string): void;
   onNew(): void;
+  onOpenClaude(): void;
 }
 
-export function TabBar({ tabs, activeId, onActivate, onClose, onRename, onNew }: Props) {
+export function TabBar({ tabs, activeId, onActivate, onClose, onRename, onNew, onOpenClaude }: Props) {
   const [editingId, setEditingId] = useState<string | undefined>();
-
-  const commit = (id: string, value: string): void => {
-    setEditingId(undefined);
-    onRename(id, value);
-  };
 
   return (
     <div className="tab-bar" role="tablist">
       {tabs.map((tab) => {
         const active = tab.id === activeId;
-        const editing = tab.id === editingId;
         return (
           <div
             key={tab.id}
             role="tab"
             aria-selected={active}
             className={`tab${active ? ' active' : ''}`}
-            title={tab.cwd ? `${tab.title}\n${tab.cwd}` : tab.title}
-            onMouseDown={(e: MouseEvent) => {
+            title={`${tab.title}\n${tab.cwd || '~'}`}
+            onMouseDown={(e) => {
               // Middle click closes, like browsers / VS Code.
               if (e.button === 1) {
                 e.preventDefault();
@@ -41,29 +37,20 @@ export function TabBar({ tabs, activeId, onActivate, onClose, onRename, onNew }:
             onClick={() => onActivate(tab.id)}
             onDoubleClick={() => setEditingId(tab.id)}
           >
-            {editing ? (
-              <input
-                className="tab-rename"
-                autoFocus
-                defaultValue={tab.title}
-                onFocus={(e) => e.currentTarget.select()}
-                onClick={(e) => e.stopPropagation()}
-                onDoubleClick={(e) => e.stopPropagation()}
-                onBlur={(e) => commit(tab.id, e.currentTarget.value)}
-                onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    commit(tab.id, e.currentTarget.value);
-                    onActivate(tab.id);
-                  } else if (e.key === 'Escape') {
-                    setEditingId(undefined);
-                    onActivate(tab.id);
-                  }
-                }}
-              />
-            ) : (
-              <span className="tab-title">{tab.title}</span>
-            )}
+            <EditableTitle
+              className="tab-title"
+              value={tab.title}
+              editing={tab.id === editingId}
+              onCommit={(v) => {
+                setEditingId(undefined);
+                onRename(tab.id, v);
+                onActivate(tab.id);
+              }}
+              onCancel={() => {
+                setEditingId(undefined);
+                onActivate(tab.id);
+              }}
+            />
             <button
               className="tab-close"
               title="Close (Ctrl+W)"
@@ -78,8 +65,11 @@ export function TabBar({ tabs, activeId, onActivate, onClose, onRename, onNew }:
           </div>
         );
       })}
-      <button className="tab-new" title="New tab (Ctrl+T)" aria-label="New tab" onClick={onNew}>
+      <button className="tab-new" title="New terminal (Ctrl+T)" aria-label="New terminal" onClick={onNew}>
         +
+      </button>
+      <button className="tab-claude" title="Open Claude here (Ctrl+Shift+L)" onClick={onOpenClaude}>
+        ✳ Claude
       </button>
     </div>
   );

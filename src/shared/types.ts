@@ -16,6 +16,9 @@ export interface TabState {
   id: string;
   projectId: string | null;
   title: string;
+  /** True when the user renamed the tab (title is then not updated automatically). */
+  renamed?: boolean;
+  /** Last known working directory (tracked via OSC 9;9 / OSC 7); restored on restart. */
   cwd: string;
   shell: ShellKind;
   color?: string;
@@ -40,7 +43,10 @@ export interface AppSettings {
 export interface AppConfig {
   version: 1;
   projects: Project[];
+  /** Terminals of projects (always) and pinned ungrouped tabs (Phase 3). */
   tabs: TabState[];
+  /** Tab that was active when the app was closed. */
+  activeTabId?: string;
   settings: AppSettings;
 }
 
