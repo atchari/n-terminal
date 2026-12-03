@@ -1,0 +1,7 @@
+node_modules/
+out/
+dist/
+reference/vscode/
+*.log
+.DS_Store
+*.tsbuildinfo

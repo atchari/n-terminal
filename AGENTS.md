@@ -1,0 +1,286 @@
+# AGENTS.md — ThaiTerm
+
+A Windows terminal app built for working with Claude Code. It must render **Thai correctly** (vowels above/below the line and tone marks must not disappear or shift), and it organizes tabs by project folder, with pinning and colors.
+
+> Owner: Noom (Thai-speaking). Reply to the user in Thai, but write code, comments, and commit messages in English.
+
+---
+
+## 1. Goals
+
+1. Thai renders correctly in Claude Code (`claude`), at least as well as Windows Terminal.
+2. Tabs can be pinned, colored, and renamed.
+3. Tabs are grouped by project folder in a left-hand sidebar.
+4. Pinned tabs, colors, and the project list persist across restarts.
+
+## Non-goals (for now)
+
+- No SSH client, split panes, plugin system, or theme marketplace
+- No macOS/Linux support (Windows 10/11 only, but don't write code that blocks porting later)
+- No AI features inside the terminal
+
+---
+
+## 2. Tech Stack
+
+| Layer | Choice | Note |
+|---|---|---|
+| Shell | Electron (latest stable) | |
+| Build | electron-vite + TypeScript (strict) | |
+| UI | React 19 + Zustand (state) | Plain CSS / CSS Modules, no UI framework |
+| Terminal renderer | `@xterm/xterm` | **Same version as VS Code** (see §4.1) |
+| xterm addons | `@xterm/addon-unicode11`, `@xterm/addon-webgl`, `@xterm/addon-fit`, `@xterm/addon-web-links`, `@xterm/addon-search` | The first two are the ones VS Code uses for text rendering |
+| PTY | `node-pty` (ConPTY) | **Same version as VS Code**. Runs in the main process only |
+| Persistence | JSON file in `app.getPath('userData')` | Atomic write: write a temp file, then rename |
+| Packaging | electron-builder → NSIS installer | |
+
+If `node-pty` fails to build: use `@electron/rebuild` and check that VS Build Tools (C++ workload) is installed. **Do not** swap the PTY library without asking the user first.
+
+---
+
+## 3. Architecture
+
+```
+src/
+  main/                 # Electron main process
+    index.ts            # app lifecycle, BrowserWindow
+    pty-manager.ts      # spawn/kill/resize PTY, map sessionId -> IPty
+    store.ts            # load/save config JSON (atomic)
+    ipc.ts              # ipcMain handlers
+  preload/
+    index.ts            # contextBridge: expose a typed API only
+  renderer/
+    App.tsx
+    components/
+      Sidebar.tsx       # project groups + tab list
+      TabBar.tsx
+      TerminalView.tsx  # one xterm instance per tab
+      ColorPicker.tsx
+    store/              # Zustand stores
+    lib/xterm-setup.ts  # central xterm config (font, unicode, addons)
+  shared/
+    types.ts            # types shared by main and renderer
+```
+
+### Security rules (mandatory)
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`
+- The renderer talks to the PTY only through the API exposed by the preload script
+- Validate every IPC payload in main (sessionId must exist, cwd must be a real directory)
+
+### IPC contract
+```ts
+// renderer -> main
+pty.create({ cwd, shell?, cols, rows }) => { sessionId }
+pty.write(sessionId, data)
+pty.resize(sessionId, cols, rows)
+pty.kill(sessionId)
+config.load() => AppConfig
+config.save(AppConfig)
+dialog.pickFolder() => string | null
+
+// main -> renderer
+pty:data   (sessionId, data)
+pty:exit   (sessionId, exitCode)
+```
+
+Batch `pty:data` output (e.g. flush every ~8 ms) so the IPC channel isn't flooded when Claude Code streams large output.
+
+---
+
+## 4. Thai rendering: the most important requirement
+
+### Background
+Claude Code (Ink) calculates string width on its own side. If the terminal counts widths differently, Thai combining marks drift or vanish. Today **Windows Terminal = correct, VS Code integrated terminal = correct, Warp = broken**.
+
+VS Code's terminal uses xterm.js + node-pty, the same stack as ours. So the strategy is **copy VS Code's terminal setup exactly** first, then customize the UI. Don't invent our own config.
+
+### 4.1 Reference implementation: VS Code (MIT license)
+
+Repo: `https://github.com/microsoft/vscode`. Sparse checkout just the terminal parts into `reference/vscode/` (gitignored):
+
+```powershell
+# 🖥 PowerShell
+git clone --depth 1 --filter=blob:none --sparse https://github.com/microsoft/vscode.git reference/vscode
+cd reference/vscode
+git sparse-checkout set src/vs/workbench/contrib/terminal src/vs/platform/terminal package.json
+```
+
+Files to read before writing `xterm-setup.ts` and `pty-manager.ts`:
+
+| File | What to take from it |
+|---|---|
+| `package.json` | Exact versions of `@xterm/*` and `node-pty` |
+| `src/vs/workbench/contrib/terminal/browser/xterm/xtermTerminal.ts` | `new Terminal({...})` options, `_updateUnicodeVersion()`, `_enableWebglRenderer()` with its DOM fallback and context-loss handling |
+| `src/vs/workbench/contrib/terminal/browser/terminalInstance.ts` | What happens in `onProcessReady`: sets `options.windowsPty`, registers the DA1 CSI handler for ConPTY, `reflowCursorLine` |
+| `src/vs/platform/terminal/node/terminalProcess.ts` | node-pty `spawn` options (`useConpty`, `useConptyDll`, `conptyInheritCursor`), kill/spawn throttle, data flush before kill |
+| `src/vs/workbench/contrib/terminal/common/terminalConfiguration.ts` | Default values (unicodeVersion, lineHeight, gpuAcceleration, rescaleOverlappingGlyphs) |
+| `src/vs/workbench/contrib/terminal/common/terminal.ts` | `DEFAULT_LINE_HEIGHT`, other constants |
+
+Note: VS Code `main` may pin beta versions (e.g. `@xterm/xterm 6.1.0-beta.x`, `node-pty 1.2.0-beta.x`). If you hit problems, check out the tag that matches the user's VS Code version (Help → About), e.g. `git fetch --depth 1 origin tag 1.xx.0`, and use the versions from that tag.
+
+When copying code from VS Code: keep the MIT copyright header and add a `THIRD_PARTY_NOTICES.md` entry. Copy only the pieces we need (functions, constants); don't pull in the VS Code DI/service framework.
+
+### 4.2 Settings to copy from VS Code (verified on VS Code main, Dec 2026)
+
+| Item | VS Code value |
+|---|---|
+| Unicode | Load `Unicode11Addon`, then `term.unicode.activeVersion = '11'` (default setting `'11'`) |
+| Unicode graphemes addon | **Not used** by VS Code. Don't add it |
+| `allowProposedApi` | `true` |
+| `lineHeight` | `1` on Windows (`DEFAULT_LINE_HEIGHT`; 1.1 on Linux) |
+| `rescaleOverlappingGlyphs` | `true` |
+| Renderer | `gpuAcceleration: 'auto'` → try WebGL; if it throws, or on `onContextLoss`, dispose it and fall back to the DOM renderer |
+| `windowsPty` | After spawn: `term.options.windowsPty = { backend: 'conpty', buildNumber }` |
+| DA1 response | When backend is ConPTY, register CSI `c` handler that replies `\x1b[?61;4c` (otherwise ConPTY 1.22+ waits for it, causing a startup delay) |
+| node-pty spawn | `useConpty: true` when Windows build ≥ 18309 |
+| Kill/spawn | Keep ≥ 250 ms between kill and spawn on ConPTY; flush data for 250 ms before killing |
+
+Font: VS Code uses the editor font by default (`Consolas, 'Courier New', monospace` on Windows). Start with the same and let Windows font fallback pick up the Thai glyphs, just as VS Code does. Make font family/size configurable.
+
+### Thai characters to watch
+- Zero-width combining marks (width 0): `U+0E31` (ั), `U+0E34–U+0E3A` (ิ ี ึ ื ุ ู ฺ), `U+0E47–U+0E4E` (็ ่ ้ ๊ ๋ ์ ํ ๎)
+- `U+0E33` (ำ, sara am): **width 1** (it is not a combining mark, even though it looks like it has a part above the line)
+- Leading vowels `เ แ โ ใ ไ` are ordinary width-1 characters
+
+### 4.3 xterm config (in `lib/xterm-setup.ts` only)
+```ts
+const term = new Terminal({
+  allowProposedApi: true,
+  fontFamily: settings.fontFamily,     // default: Consolas, 'Courier New', monospace
+  fontSize: settings.fontSize,         // default: 14
+  lineHeight: settings.lineHeight,     // default: 1 (same as VS Code on Windows)
+  rescaleOverlappingGlyphs: true,
+  scrollOnEraseInDisplay: true,
+  scrollback: 10000,
+});
+term.loadAddon(new Unicode11Addon());
+term.unicode.activeVersion = '11';
+// then: try WebGL (fallback to DOM), set windowsPty, register DA1 handler — copy from VS Code
+```
+- Settings should still let you switch renderer (`auto` / `webgl` / `dom`) and lineHeight so problems can be debugged on a real machine
+- Only change a value away from VS Code's if a Phase 0 test fails, and record the reason in `docs/thai-test-results.md`
+
+### Acceptance test (must pass in Phase 0 before any feature work)
+In a ThaiTerm tab, run `claude` and check each case:
+
+| # | Case | Pass criteria |
+|---|---|---|
+| T1 | Type `ที่บ้านทำตัวไม่ถูก` in Claude Code's input box | Every vowel and tone mark appears on its base consonant; no gaps |
+| T2 | Type `ทำงาน ดำน้ำ` and move with ← → | Cursor doesn't jump; ำ takes 1 cell |
+| T3 | Backspace across `ที่` | Deleted cleanly; no stray marks left behind |
+| T4 | Ask Claude to reply with a long Thai paragraph | Wraps at the right edge correctly; nothing overlaps |
+| T5 | `echo สวัสดีครับ ภาษาไทย` in plain pwsh | Same as Windows Terminal |
+| T6 | Resize the window while Thai text is on screen | Reflows correctly |
+| T7 | Open the same folder in the VS Code terminal and run T1–T4 side by side | ThaiTerm looks the same as VS Code |
+
+Record results in `docs/thai-test-results.md` (xterm/node-pty versions, renderer actually in use, pass/fail per case, screenshot) **and report to the user before starting Phase 1**.
+
+---
+
+## 5. Features (Phase 1+)
+
+### Data model
+```ts
+interface Project {
+  id: string;
+  name: string;            // defaults to the folder name
+  path: string;            // absolute path
+  color?: string;          // hex, e.g. "#F97316"
+  collapsed: boolean;
+  order: number;
+}
+
+interface TabState {
+  id: string;
+  projectId: string | null; // null = "Ungrouped"
+  title: string;            // user-editable
+  cwd: string;
+  shell: 'pwsh' | 'powershell' | 'cmd' | 'wsl';
+  color?: string;           // overrides the project color
+  pinned: boolean;
+  startupCommand?: string;  // e.g. "claude"
+  order: number;
+}
+
+interface AppConfig {
+  version: 1;
+  projects: Project[];
+  tabs: TabState[];         // persist pinned tabs only
+  settings: {
+    defaultShell: TabState['shell'];
+    fontFamily: string;
+    fontSize: number;
+    lineHeight: number;
+    renderer: 'auto' | 'webgl' | 'dom';   // default 'auto' like VS Code
+  };
+}
+```
+Bump `version` and write a migration whenever the schema changes.
+
+### Behavior
+- **Sidebar**: lists projects; each project expands to show its tabs. `+` on a project opens a new tab in that folder. Projects can be reordered by drag.
+- **Add Project**: button → folder picker → create a project from the folder name.
+- **Pin**: pinned tabs sort to the front of their group, show a pin icon, and the close button asks for confirmation. On restart, pinned tabs are recreated with the same cwd and run `startupCommand`.
+- **Color**: right-click a tab or project → color picker (8–10 preset colors plus custom hex). A tab's color shows as a thin strip on the left edge plus a background tint.
+- **Rename**: double-click the tab name.
+- **Open Claude here**: button/shortcut that opens a new tab in the project folder and runs `claude`.
+- **Tab title**: defaults to the cwd folder name; may update from OSC 0/2 unless the user has renamed it.
+
+### Keyboard shortcuts
+| Key | Action |
+|---|---|
+| Ctrl+T | New tab in the current project |
+| Ctrl+W | Close tab (asks first if pinned) |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+Shift+C / V | Copy / paste |
+| Ctrl+Shift+L | Open Claude here |
+| Ctrl+B | Toggle sidebar |
+
+Ctrl+C must be sent to the PTY as SIGINT (it must not copy when there's no selection).
+
+---
+
+## 6. Phases
+
+- **Phase 0 — Spike:** sparse-clone VS Code (§4.1), read the files in the table, and write a short summary in `docs/vscode-terminal-notes.md`. Then build one window, one xterm, one pwsh session using the same setup as VS Code. Pass the Thai tests in §4. **This is the gate.**
+- **Phase 1 — Tabs:** multiple tabs, tab bar, rename, close, shortcuts.
+- **Phase 2 — Projects:** sidebar, add project, grouping, open Claude here.
+- **Phase 3 — Pin & Color:** pin, colors, persistence, restore on startup.
+- **Phase 4 — Polish:** settings UI, installer, app icon.
+
+At the end of each phase: `npm run typecheck` and `npm run lint` pass, then send the user a short summary (in Thai) and **wait for approval** before the next phase.
+
+---
+
+## 7. Commands
+
+```bash
+npm install
+npm run dev          # electron-vite dev
+npm run typecheck
+npm run lint
+npm run build        # electron-builder -> dist/
+```
+
+Runs on Windows (🖥) only. Use PowerShell syntax in every script.
+
+---
+
+## 8. Coding Conventions
+
+- TypeScript strict; no `any` (use `unknown` and narrow)
+- Function components and hooks only
+- One xterm instance per tab. Don't destroy it when switching tabs; hide it with CSS and call `fit()` when it becomes visible again
+- On close: `term.dispose()` and kill the PTY every time (no zombie processes)
+- On window close: kill every PTY before quitting
+- Every string in the UI can be English; no i18n needed yet
+- Commit small; commit messages in English (conventional commits)
+
+## 9. Things to avoid
+
+- Don't use `child_process.spawn` in place of a PTY (Claude Code needs a real TTY)
+- Don't hard-code a width table for Thai or add a custom unicode provider. VS Code doesn't need one; if we seem to need one, our setup is different from VS Code somewhere, so find that difference first
+- Don't change xterm options away from VS Code's values without a failing test to justify it
+- Don't commit `reference/vscode/` (put it in `.gitignore`)
+- Don't add heavy dependencies (UI kits, Redux) without asking
+- Don't touch files outside the project folder
