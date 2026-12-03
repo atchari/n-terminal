@@ -21,15 +21,17 @@ All xterm options are VS Code's values; nothing has been changed away from them.
 
 ## Results
 
+**Phase 0 gate: passed** (T1–T6 pass, T7 waived by the owner).
+
 | # | Case | Result | Notes |
 |---|---|---|---|
 | T1 | Type `ที่บ้านทำตัวไม่ถูก` in Claude Code | ✅ Noom | Marks on their base consonants, no gaps ([screenshot](screenshots/phase0-t1-claude-input.png)) |
-| T2 | `ทำงาน ดำน้ำ` + ← → | ⏳ not reported | |
-| T3 | Backspace across `ที่` | ⏳ not reported | |
+| T2 | `ทำงาน ดำน้ำ` + ← → | ✅ Noom | Cursor does not jump; ำ takes 1 cell |
+| T3 | Backspace across `ที่` | ✅ Noom | Deleted cleanly |
 | T4 | Long Thai paragraph from Claude | ✅ Noom | ~300-word reply wraps at the right edge, nothing overlaps ([screenshot](screenshots/phase0-t4-claude-paragraph.png)) |
 | T5 | `echo สวัสดีครับ ภาษาไทย` in pwsh | ✅ automated (WebGL + DOM) | Every mark sits on its base consonant; needs a side-by-side look vs Windows Terminal |
-| T6 | Resize with Thai on screen | ⏳ not reported | |
-| T7 | Side-by-side with VS Code terminal | ⏳ not reported | See observations below |
+| T6 | Resize with Thai on screen | ✅ Noom | Reflows correctly |
+| T7 | Side-by-side with VS Code terminal | ➖ skipped | Owner decided T7 is not needed (2026-12-03); T1–T6 pass |
 
 Screenshots: [WebGL](screenshots/phase0-t5-webgl.png), [DOM](screenshots/phase0-t5-dom.png).
 
