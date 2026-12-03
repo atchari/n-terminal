@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",
     "rebuild": "electron-rebuild -f -o node-pty",
+    "icon": "electron scripts/make-icon.cjs",
     "postinstall": "install-electron",
     "build": "electron-vite build && electron-builder --win"
   },

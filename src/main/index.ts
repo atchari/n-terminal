@@ -13,6 +13,8 @@ function createWindow(): void {
     minHeight: 300,
     title: 'n-terminal',
     backgroundColor: '#1e1e1e',
+    // Packaged builds take the icon from the exe (electron-builder embeds build/icon.ico).
+    ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'build', 'icon.png') }),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -64,6 +66,8 @@ if (!app.requestSingleInstanceLock()) {
     // Ctrl+W = close, ...) would swallow keys that must reach the shell — e.g. Alt+V is
     // Claude Code's image-paste key on Windows.
     Menu.setApplicationMenu(null);
+    // Same id as electron-builder's appId so taskbar grouping/pinning matches the installed app.
+    app.setAppUserModelId('dev.nterminal.app');
     const ptys = registerIpc(() => mainWindow);
 
     // Kill every PTY before quitting so no shells/claude processes are left behind.

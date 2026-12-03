@@ -13,6 +13,7 @@ asarUnpack:
   - node_modules/node-pty/**
 win:
   target: nsis
+  icon: build/icon.ico
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
