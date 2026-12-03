@@ -213,7 +213,7 @@ export class PtyManager {
       this.queueProcessExit(session);
     });
 
-    return { sessionId: id, windowsPty: this.getWindowsPty(), useConptyDll };
+    return { sessionId: id, cwd, windowsPty: this.getWindowsPty(), useConptyDll };
   }
 
   write(sessionId: string, data: string): void {

@@ -59,6 +59,8 @@ export interface PtyCreateOptions {
 
 export interface PtyCreateResult {
   sessionId: string;
+  /** The directory the shell was actually started in. */
+  cwd: string;
   windowsPty: WindowsPtyInfo | undefined;
   /** Whether the bundled conpty.dll is in use (VS Code enables reflowCursorLine for it). */
   useConptyDll: boolean;

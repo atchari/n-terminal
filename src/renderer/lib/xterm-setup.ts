@@ -65,10 +65,13 @@ export interface XtermHandle {
   onProcessReady(windowsPty: WindowsPtyInfo | undefined, useConptyDll: boolean, writeToPty: (data: string) => void): void;
   readonly activeRenderer: ActiveRenderer;
   onRendererChange(cb: (r: ActiveRenderer) => void): IDisposable;
+  /** Apply changed settings live (VS Code updateConfig()); the PTY keeps running. */
+  updateSettings(settings: AppSettings): void;
   dispose(): void;
 }
 
-export function createXterm(settings: AppSettings): XtermHandle {
+export function createXterm(initialSettings: AppSettings): XtermHandle {
+  let settings = initialSettings;
   const term = new Terminal({
     allowProposedApi: true,
     fontFamily: settings.fontFamily,
@@ -213,6 +216,27 @@ export function createXterm(settings: AppSettings): XtermHandle {
       term.options.windowsPty = windowsPty;
       // Enable reflow cursor to avoid prompt loss (microsoft/vscode#274372).
       term.options.reflowCursorLine = windowsPty?.backend === 'conpty' && useConptyDll;
+    },
+    updateSettings(next) {
+      settings = next;
+      const o = term.options;
+      if (o.fontFamily !== next.fontFamily) {
+        o.fontFamily = next.fontFamily;
+      }
+      if (o.fontSize !== next.fontSize) {
+        o.fontSize = next.fontSize;
+      }
+      if (o.lineHeight !== next.lineHeight) {
+        o.lineHeight = next.lineHeight;
+      }
+      if (term.element) {
+        if (shouldLoadWebgl()) {
+          enableWebglRenderer();
+        } else {
+          disposeOfWebglRenderer();
+        }
+      }
+      refreshDimensions();
     },
     onRendererChange(cb) {
       rendererListeners.add(cb);

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { AppSettings, ShellKind } from '../../shared/types';
 import { createXterm } from '../lib/xterm-setup';
-import type { ActiveRenderer } from '../lib/xterm-setup';
+import type { ActiveRenderer, XtermHandle } from '../lib/xterm-setup';
 import { ackData, attachSession } from '../lib/pty-bus';
 
 export interface TerminalStatus {
@@ -12,12 +12,23 @@ export interface TerminalStatus {
   exited: number | undefined;
 }
 
-interface Props {
+interface Callbacks {
+  onStatus?: (s: TerminalStatus) => void;
+  /** OSC 0/2 title from the running program. */
+  onTitle?: (title: string) => void;
+  /** The shell started; `cwd` is the directory it actually started in. */
+  onReady?: (cwd: string) => void;
+  onExit?: (exitCode: number) => void;
+}
+
+interface Props extends Callbacks {
   settings: AppSettings;
+  /** Empty/undefined = the user's home directory. */
   cwd?: string;
   shell?: ShellKind;
   visible: boolean;
-  onStatus?: (s: TerminalStatus) => void;
+  /** Bump to move keyboard focus into this terminal (when visible). */
+  focusToken?: number;
 }
 
 function killQuietly(id: string): void {
@@ -25,21 +36,31 @@ function killQuietly(id: string): void {
   window.nterm.pty.kill(id).catch(() => undefined);
 }
 
-/** One xterm + one PTY. Kept mounted while hidden; refit when it becomes visible again. */
-export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props) {
+/**
+ * One xterm + one PTY for the lifetime of the component. Hidden with CSS (never destroyed) when
+ * the tab is not active; refit + focus when it becomes visible again. Unmount = dispose + kill.
+ */
+export function TerminalView({ settings, cwd, shell, visible, focusToken, onStatus, onTitle, onReady, onExit }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<XtermHandle | undefined>(undefined);
   const fitRef = useRef<(() => void) | undefined>(undefined);
-  const statusRef = useRef(onStatus);
-  useEffect(() => {
-    statusRef.current = onStatus;
-  }, [onStatus]);
+  const callbacksRef = useRef<Callbacks>({});
+  const settingsRef = useRef(settings);
+  // cwd/shell only seed the spawn; later prop changes (e.g. the resolved cwd) must not respawn.
+  const spawnRef = useRef({ cwd, shell });
 
+  useEffect(() => {
+    callbacksRef.current = { onStatus, onTitle, onReady, onExit };
+  }, [onStatus, onTitle, onReady, onExit]);
+
+  // Created once on mount; settings changes are applied live below.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
     }
-    const handle = createXterm(settings);
+    const handle = createXterm(settingsRef.current);
+    handleRef.current = handle;
     const { term } = handle;
     const status: TerminalStatus = {
       renderer: 'dom',
@@ -48,7 +69,7 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
       useConptyDll: undefined,
       exited: undefined,
     };
-    const emit = (): void => statusRef.current?.({ ...status, cols: term.cols, rows: term.rows });
+    const emit = (): void => callbacksRef.current.onStatus?.({ ...status, cols: term.cols, rows: term.rows });
 
     let disposed = false;
     let sessionId: string | undefined;
@@ -82,6 +103,8 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
         window.nterm.pty.resize(sessionId, cols, rows);
       }
     });
+
+    term.onTitleChange((title) => callbacksRef.current.onTitle?.(title));
 
     // Copy/paste: Ctrl+Shift+C / Ctrl+Shift+V. Ctrl+C copies only when there is a selection;
     // otherwise it goes to the PTY as ^C (SIGINT).
@@ -122,7 +145,7 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
     });
 
     void window.nterm.pty
-      .create({ cwd, shell, cols: Math.max(1, term.cols), rows: Math.max(1, term.rows) })
+      .create({ cwd: spawnRef.current.cwd || undefined, shell: spawnRef.current.shell, cols: Math.max(1, term.cols), rows: Math.max(1, term.rows) })
       .then((res) => {
         if (disposed) {
           killQuietly(res.sessionId);
@@ -132,14 +155,16 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
         sessionId = id;
         status.useConptyDll = res.useConptyDll;
         handle.onProcessReady(res.windowsPty, res.useConptyDll, (d) => window.nterm.pty.write(id, d));
+        callbacksRef.current.onReady?.(res.cwd);
         detach = attachSession(
           id,
           (data) => term.write(data, () => ackData(id, data.length)),
           (code) => {
+            sessionId = undefined;
             status.exited = code;
             emit();
             term.write(`\r\n\x1b[90m[process exited with code ${code}]\x1b[0m\r\n`);
-            sessionId = undefined;
+            callbacksRef.current.onExit?.(code);
           },
         );
         // Sync size in case it changed while spawning.
@@ -152,7 +177,6 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
 
     const ro = new ResizeObserver(() => doFit());
     ro.observe(container);
-    term.focus();
     emit();
 
     return () => {
@@ -163,16 +187,22 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
         killQuietly(sessionId);
       }
       fitRef.current = undefined;
+      handleRef.current = undefined;
       handle.dispose();
     };
-    // Re-create the terminal when settings change (Phase 0 debug switches).
-  }, [settings, cwd, shell]);
+  }, []);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+    handleRef.current?.updateSettings(settings);
+  }, [settings]);
 
   useEffect(() => {
     if (visible) {
       fitRef.current?.();
+      handleRef.current?.term.focus();
     }
-  }, [visible]);
+  }, [visible, focusToken]);
 
   return <div ref={containerRef} className="terminal-view" style={{ display: visible ? 'block' : 'none' }} />;
 }
