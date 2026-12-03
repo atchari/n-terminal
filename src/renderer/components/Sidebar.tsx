@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DragEvent } from 'react';
 import type { Project } from '../../shared/types';
 import { colorStyle } from '../lib/color-style';
+import { useFadingScrollbar } from '../lib/use-fading-scrollbar';
 import { effectiveColor, projectColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
@@ -71,6 +72,7 @@ export function Sidebar(props: Props) {
   const { projects, peacock, tabs, activeTabId, activeProjectId } = props;
   const [editingTabId, setEditingTabId] = useState<string | undefined>();
   const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
+  const onScroll = useFadingScrollbar();
   const [dropTarget, setDropTarget] = useState<string | undefined>();
   // Files live in the tree and the tab bar; the sidebar lists terminals only.
   const terminalsOf = (projectId: string | null): Tab[] => tabsOf(tabs, projectId).filter((t) => t.kind !== 'file');
@@ -138,7 +140,7 @@ export function Sidebar(props: Props) {
           ＋
         </button>
       </div>
-      <div className="sidebar-scroll">
+      <div className="sidebar-scroll fading-scrollbar" onScroll={onScroll}>
         {projects.length === 0 && (
           <button className="sidebar-empty" onClick={props.onAddProject}>
             Add a project folder…

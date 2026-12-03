@@ -848,3 +848,46 @@ body,
 .context-menu-hint {
   color: var(--muted);
 }
+
+/* ---- Fading scrollbar (sidebar) ----
+ * Chromium can't transition ::-webkit-scrollbar-* directly, so the thumb takes its color from the
+ * scroll container's border-color (the container has no border width, so nothing else shows),
+ * and border-color *can* transition. Do not set scrollbar-width/scrollbar-color here: when those
+ * standard properties are present Chromium ignores the ::-webkit-scrollbar rules. */
+.fading-scrollbar {
+  border-color: transparent;
+  transition: border-color 0.8s ease 0.1s;
+}
+
+.fading-scrollbar.scrolling {
+  border-color: rgba(121, 121, 121, 0.55);
+  transition: border-color 0.12s ease;
+}
+
+.fading-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.fading-scrollbar::-webkit-scrollbar-track,
+.fading-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.fading-scrollbar::-webkit-scrollbar-thumb {
+  border-color: inherit;
+  border-style: solid;
+  /* 3 px transparent gap on the left, 7 px visible thumb */
+  border-width: 0 7px 0 3px;
+  border-left-color: transparent;
+  border-radius: 6px;
+}
+
+/* Hovering the thumb itself keeps it visible and a bit brighter. */
+.fading-scrollbar::-webkit-scrollbar-thumb:hover {
+  border-right-color: rgba(150, 150, 150, 0.75);
+}
+
+.fading-scrollbar::-webkit-scrollbar-thumb:active {
+  border-right-color: rgba(190, 190, 190, 0.8);
+}
