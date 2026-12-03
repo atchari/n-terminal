@@ -1,11 +1,17 @@
 import { useState } from 'react';
+import type { Project } from '../../shared/types';
+import { colorStyle } from '../lib/color-style';
+import { effectiveColor } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
 
 interface Props {
   /** Tabs of the active project (or of Ungrouped). */
   tabs: Tab[];
+  projects: Project[];
   activeId: string | undefined;
+  /** Right-click: open the color picker for a tab. */
+  onColorMenu(id: string, x: number, y: number): void;
   onActivate(id: string): void;
   onClose(id: string): void;
   onRename(id: string, title: string): void;
@@ -13,19 +19,25 @@ interface Props {
   onOpenClaude(): void;
 }
 
-export function TabBar({ tabs, activeId, onActivate, onClose, onRename, onNew, onOpenClaude }: Props) {
+export function TabBar({ tabs, projects, activeId, onColorMenu, onActivate, onClose, onRename, onNew, onOpenClaude }: Props) {
   const [editingId, setEditingId] = useState<string | undefined>();
 
   return (
     <div className="tab-bar" role="tablist">
       {tabs.map((tab) => {
         const active = tab.id === activeId;
+        const color = effectiveColor(tab, projects);
         return (
           <div
             key={tab.id}
             role="tab"
             aria-selected={active}
-            className={`tab${active ? ' active' : ''}`}
+            className={`tab${active ? ' active' : ''}${color ? ' colored' : ''}`}
+            style={colorStyle(color)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onColorMenu(tab.id, e.clientX, e.clientY);
+            }}
             title={`${tab.title}\n${tab.cwd || '~'}`}
             onMouseDown={(e) => {
               // Middle click closes, like browsers / VS Code.

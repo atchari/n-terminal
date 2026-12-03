@@ -1,6 +1,6 @@
 # AGENTS.md — n-terminal
 
-A Windows terminal app built for working with Claude Code. It must render **Thai correctly** (vowels above/below the line and tone marks must not disappear or shift), and it organizes tabs by project folder, with pinning and colors.
+A Windows terminal app built for working with Claude Code. It must render **Thai correctly** (vowels above/below the line and tone marks must not disappear or shift), and it organizes tabs by project folder, with colors.
 
 > Owner: Noom (Thai-speaking). Reply to the user in Thai, but write code, comments, and commit messages in English.
 
@@ -9,9 +9,9 @@ A Windows terminal app built for working with Claude Code. It must render **Thai
 ## 1. Goals
 
 1. Thai renders correctly in Claude Code (`claude`), at least as well as Windows Terminal.
-2. Tabs can be pinned, colored, and renamed.
+2. Tabs and projects can be colored; tabs can be renamed.
 3. Tabs are grouped by project folder in a left-hand sidebar.
-4. Pinned tabs, colors, and the project list persist across restarts.
+4. Projects, their terminals, and colors persist across restarts.
 
 ## Non-goals (for now)
 
@@ -197,7 +197,7 @@ interface TabState {
   cwd: string;
   shell: 'pwsh' | 'powershell' | 'cmd' | 'wsl';
   color?: string;           // overrides the project color
-  pinned: boolean;
+  pinned: boolean;          // unused: pinning was dropped (2026-12-03); always false
   startupCommand?: string;  // e.g. "claude"
   order: number;
 }
@@ -205,7 +205,7 @@ interface TabState {
 interface AppConfig {
   version: 1;
   projects: Project[];
-  tabs: TabState[];         // persist pinned tabs only
+  tabs: TabState[];         // terminals of projects (ungrouped tabs are not saved)
   settings: {
     defaultShell: TabState['shell'];
     fontFamily: string;
@@ -222,7 +222,7 @@ Bump `version` and write a migration whenever the schema changes.
 - **Projects are saved** (owner decision, 2026-12-03): every project in the sidebar, and every terminal inside a project (title, last cwd, shell, startupCommand), is saved and comes back on restart. Restored terminals start their shell lazily, when first shown. Removing a project from the sidebar never deletes the folder.
 - **Remember the folder**: the shell reports its working directory on every prompt (OSC 9;9 via a small PowerShell/cmd prompt hook; OSC 7 is also accepted), so a terminal that `cd`s into `frontend/` reopens there next time. If the saved folder no longer exists, fall back to the project root, then home.
 - **Add Project**: button → folder picker → create a project from the folder name.
-- **Pin**: pinned tabs sort to the front of their group, show a pin icon, and the close button asks for confirmation. On restart, pinned tabs are recreated with the same cwd and run `startupCommand`.
+- **Pin**: dropped (owner decision, 2026-12-03). Project terminals are already saved, so pinning adds nothing.
 - **Color**: right-click a tab or project → color picker (8–10 preset colors plus custom hex). A tab's color shows as a thin strip on the left edge plus a background tint.
 - **Rename**: double-click the tab name.
 - **Open Claude here**: button/shortcut that opens a new tab in the project folder and runs `claude`.
@@ -232,7 +232,7 @@ Bump `version` and write a migration whenever the schema changes.
 | Key | Action |
 |---|---|
 | Ctrl+T | New tab in the current project |
-| Ctrl+W | Close tab (asks first if pinned) |
+| Ctrl+W | Close tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+Shift+C / V | Copy / paste |
 | Ctrl+Shift+L | Open Claude here |
@@ -247,7 +247,7 @@ Ctrl+C must be sent to the PTY as SIGINT (it must not copy when there's no selec
 - **Phase 0 — Spike:** sparse-clone VS Code (§4.1), read the files in the table, and write a short summary in `docs/vscode-terminal-notes.md`. Then build one window, one xterm, one pwsh session using the same setup as VS Code. Pass the Thai tests in §4. **This is the gate.**
 - **Phase 1 — Tabs:** multiple tabs, tab bar, rename, close, shortcuts.
 - **Phase 2 — Projects:** sidebar, add project, grouping, open Claude here, saving/restoring projects and their terminals (incl. last cwd).
-- **Phase 3 — Pin & Color:** pin tabs, colors, restoring pinned ungrouped tabs.
+- **Phase 3 — Color:** colors for tabs and projects (pinning dropped).
 - **Phase 4 — Polish:** settings UI, installer, app icon.
 
 At the end of each phase: `npm run typecheck` and `npm run lint` pass, then send the user a short summary (in Thai) and **wait for approval** before the next phase.

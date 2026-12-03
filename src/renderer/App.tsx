@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RendererKind, VersionInfo } from '../shared/types';
+import { ColorPicker } from './components/ColorPicker';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
@@ -24,6 +25,8 @@ export function App() {
   const [statuses, setStatuses] = useState<Record<string, TerminalStatus>>({});
   const [focusToken, setFocusToken] = useState(0);
   const refocus = useCallback(() => setFocusToken((n) => n + 1), []);
+  const [picker, setPicker] = useState<{ kind: 'project' | 'tab'; id: string; x: number; y: number } | undefined>();
+  const closePicker = useCallback(() => setPicker(undefined), []);
 
   useEffect(() => {
     void load().then(() => {
@@ -158,12 +161,15 @@ export function App() {
           }}
           onCloseTab={closeTab}
           onRenameTab={ws.rename}
+          onColorMenu={(kind, id, x, y) => setPicker({ kind, id, x, y })}
         />
       )}
       <div className="main-column">
         <TabBar
           tabs={groupTabs}
+          projects={ws.projects}
           activeId={ws.activeTabId}
+          onColorMenu={(id, x, y) => setPicker({ kind: 'tab', id, x, y })}
           onActivate={(id) => {
             ws.activate(id);
             refocus();
@@ -230,6 +236,32 @@ export function App() {
           )}
         </main>
       </div>
+      {picker && (() => {
+        const project = picker.kind === 'project' ? ws.projects.find((p) => p.id === picker.id) : undefined;
+        const tab = picker.kind === 'tab' ? ws.tabs.find((x) => x.id === picker.id) : undefined;
+        if (!project && !tab) {
+          return null;
+        }
+        return (
+          <ColorPicker
+            x={picker.x}
+            y={picker.y}
+            title={project ? `Project color: ${project.name}` : `Terminal color: ${tab?.title ?? ''}`}
+            value={project ? project.color : tab?.color}
+            clearLabel={project ? 'No color' : tab?.projectId ? 'Use project color' : 'No color'}
+            onPick={(color) => {
+              if (project) {
+                ws.setProjectColor(project.id, color);
+              } else if (tab) {
+                ws.setTabColor(tab.id, color);
+              }
+              setPicker(undefined);
+              refocus();
+            }}
+            onClose={closePicker}
+          />
+        );
+      })()}
       <footer className="status-bar">
         <span title="Renderer actually in use">
           renderer: <b>{status?.renderer ?? '…'}</b>

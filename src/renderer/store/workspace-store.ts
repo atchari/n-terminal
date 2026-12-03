@@ -51,6 +51,24 @@ interface WorkspaceState {
   setAutoTitle(id: string, title: string): void;
   setCwd(id: string, cwd: string): void;
   toggleSidebar(): void;
+  /** undefined = no color (a tab then shows its project's color). */
+  setProjectColor(id: string, color: string | undefined): void;
+  setTabColor(id: string, color: string | undefined): void;
+}
+
+/** A tab's own color wins over its project's color. */
+export function effectiveColor(tab: Tab, projects: Project[]): string | undefined {
+  return tab.color ?? projects.find((p) => p.id === tab.projectId)?.color;
+}
+
+function withColor<T extends { color?: string }>(item: T, color: string | undefined): T {
+  const next = { ...item };
+  if (color) {
+    next.color = color;
+  } else {
+    delete next.color;
+  }
+  return next;
 }
 
 export function folderName(path: string): string {
@@ -291,5 +309,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   toggleSidebar() {
     set({ sidebarVisible: !get().sidebarVisible });
+  },
+
+  setProjectColor(id, color) {
+    set({ projects: get().projects.map((p) => (p.id === id ? withColor(p, color) : p)) });
+  },
+
+  setTabColor(id, color) {
+    set({ tabs: patch(get().tabs, id, (t) => withColor(t, color)) });
   },
 }));

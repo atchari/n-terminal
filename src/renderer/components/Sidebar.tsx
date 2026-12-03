@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { DragEvent } from 'react';
 import type { Project } from '../../shared/types';
-import { samePath, tabsOf } from '../store/workspace-store';
+import { colorStyle } from '../lib/color-style';
+import { effectiveColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
 
@@ -20,6 +21,8 @@ interface Props {
   onActivateTab(id: string): void;
   onCloseTab(id: string): void;
   onRenameTab(id: string, title: string): void;
+  /** Right-click: open the color picker for a project or a terminal. */
+  onColorMenu(kind: 'project' | 'tab', id: string, x: number, y: number): void;
 }
 
 const DRAG_TYPE = 'application/x-nterm-project';
@@ -52,10 +55,16 @@ export function Sidebar(props: Props) {
     const rel = relativeLocation(tab.cwd, root);
     // Don't repeat the folder when the title already is that folder's name.
     const where = rel && rel.toLowerCase() !== tab.title.toLowerCase() ? rel : '';
+    const color = effectiveColor(tab, projects);
     return (
       <div
         key={tab.id}
-        className={`side-tab${tab.id === activeTabId ? ' active' : ''}`}
+        className={`side-tab${tab.id === activeTabId ? ' active' : ''}${color ? ' colored' : ''}`}
+        style={colorStyle(color)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          props.onColorMenu('tab', tab.id, e.clientX, e.clientY);
+        }}
         title={tab.cwd || '~'}
         onClick={() => props.onActivateTab(tab.id)}
         onDoubleClick={() => setEditingTabId(tab.id)}
@@ -116,7 +125,12 @@ export function Sidebar(props: Props) {
           return (
             <section key={project.id} className="project">
               <div
-                className={`project-header${selected ? ' selected' : ''}${dropTarget === project.id ? ' drop-target' : ''}`}
+                className={`project-header${selected ? ' selected' : ''}${dropTarget === project.id ? ' drop-target' : ''}${project.color ? ' colored' : ''}`}
+                style={colorStyle(project.color)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  props.onColorMenu('project', project.id, e.clientX, e.clientY);
+                }}
                 title={project.path}
                 draggable
                 onDragStart={(e) => {
@@ -143,6 +157,7 @@ export function Sidebar(props: Props) {
                 >
                   {project.collapsed ? '▸' : '▾'}
                 </button>
+                <span className="project-dot" />
                 <span className="project-name">{project.name}</span>
                 {project.collapsed && projectTabs.length > 0 && (
                   <span className="project-count">{projectTabs.length}</span>

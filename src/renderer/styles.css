@@ -463,3 +463,140 @@ body,
   display: flex;
   justify-content: space-between;
 }
+
+/* ---- Colors (Phase 3) ---- */
+/* A colored item shows a thin strip on its left edge plus a background tint. */
+.tab.colored {
+  box-shadow: inset 3px 0 0 var(--item-color);
+  background: color-mix(in srgb, var(--item-color) 10%, #1f1f1f);
+}
+
+.tab.colored.active {
+  box-shadow:
+    inset 3px 0 0 var(--item-color),
+    inset 0 1px 0 var(--item-color);
+  background: color-mix(in srgb, var(--item-color) 18%, var(--bg));
+}
+
+.side-tab.colored {
+  box-shadow: inset 3px 0 0 var(--item-color);
+  background: color-mix(in srgb, var(--item-color) 8%, transparent);
+}
+
+.side-tab.colored.active {
+  background: color-mix(in srgb, var(--item-color) 28%, #04395e);
+}
+
+.side-tab.colored .side-tab-icon {
+  color: var(--item-color);
+}
+
+.project-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin: 0 4px 0 2px;
+  flex-shrink: 0;
+  border: 1px solid #4a4a4a;
+}
+
+.project-header.colored .project-dot {
+  background: var(--item-color);
+  border-color: var(--item-color);
+}
+
+.project-header.colored {
+  box-shadow: inset 3px 0 0 var(--item-color);
+}
+
+.color-picker {
+  position: fixed;
+  z-index: 100;
+  width: 214px;
+  padding: 10px;
+  background: #252526;
+  border: 1px solid #454545;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  color: var(--fg);
+}
+
+.color-picker-title {
+  margin-bottom: 8px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.swatch {
+  width: 30px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatch:hover {
+  border-color: #ffffff80;
+}
+
+.swatch.selected {
+  border-color: #ffffff;
+}
+
+.color-custom {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.color-custom input[type='color'] {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.color-hex {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: var(--fg);
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  padding: 3px 6px;
+  font: 12px Consolas, monospace;
+}
+
+.color-apply,
+.color-clear {
+  background: #2b2b2b;
+  color: var(--fg);
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.color-apply:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.color-clear {
+  width: 100%;
+}
