@@ -84,6 +84,23 @@ export function TerminalView(props: Props) {
     let sessionId: string | undefined;
     let detach: (() => void) | undefined;
 
+    // The startup command (e.g. "claude") is typed only once the shell shows its first prompt.
+    // Typed earlier, PowerShell is still loading the profile / PSReadLine and the text ends up as
+    // a ">>" continuation line instead of running.
+    let pendingStartup = spawnRef.current.startupCommand;
+    let startupFallback: ReturnType<typeof setTimeout> | undefined;
+    const sendStartup = (): void => {
+      if (startupFallback) {
+        clearTimeout(startupFallback);
+        startupFallback = undefined;
+      }
+      if (pendingStartup && sessionId) {
+        const cmd = pendingStartup;
+        pendingStartup = undefined;
+        window.nterm.pty.write(sessionId, `${cmd}\r`);
+      }
+    };
+
     handle.onRendererChange((r) => {
       status.renderer = r;
       emit();
@@ -114,7 +131,13 @@ export function TerminalView(props: Props) {
     });
 
     term.onTitleChange((title) => callbacksRef.current.onTitle?.(title));
-    registerCwdTracking(term, (path) => callbacksRef.current.onCwd?.(path));
+    registerCwdTracking(term, (path) => {
+      callbacksRef.current.onCwd?.(path);
+      // Our prompt hook reports the cwd while drawing the prompt: the shell is ready for input.
+      if (pendingStartup) {
+        setTimeout(sendStartup, 50);
+      }
+    });
 
     // Copy/paste: Ctrl+Shift+C / Ctrl+Shift+V. Ctrl+C copies only when there is a selection;
     // otherwise it goes to the PTY as ^C (SIGINT).
@@ -202,8 +225,9 @@ export function TerminalView(props: Props) {
         );
         // Sync size in case it changed while spawning.
         window.nterm.pty.resize(id, term.cols, term.rows);
-        if (spawn.startupCommand) {
-          window.nterm.pty.write(id, `${spawn.startupCommand}`);
+        if (pendingStartup) {
+          // Shells without our prompt hook (e.g. WSL) never report a prompt; type it anyway.
+          startupFallback = setTimeout(sendStartup, 8000);
         }
         emit();
       })
@@ -217,6 +241,9 @@ export function TerminalView(props: Props) {
 
     return () => {
       disposed = true;
+      if (startupFallback) {
+        clearTimeout(startupFallback);
+      }
       ro.disconnect();
       detach?.();
       if (sessionId) {
