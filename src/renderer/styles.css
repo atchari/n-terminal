@@ -600,3 +600,160 @@ body,
 .color-clear {
   width: 100%;
 }
+
+/* ---- Files: tree, editor, tabs ---- */
+.files-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.files-toggle.on {
+  color: #ffffff;
+  background: #0e639c;
+}
+
+.files-toggle.on:hover {
+  background: #1177bb;
+}
+
+.file-tree {
+  padding: 2px 0 6px;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding-right: 8px;
+  color: #c5c5c5;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tree-row:hover {
+  background: #2a2d2e;
+}
+
+.tree-row.active {
+  background: #37373d;
+  color: #ffffff;
+}
+
+.tree-row.dir .tree-name {
+  color: #d4d4d4;
+}
+
+.tree-row.dotfile .tree-name {
+  color: #a0a0a0;
+}
+
+.tree-note {
+  color: var(--muted);
+  font-style: italic;
+  cursor: default;
+}
+
+.tree-twisty {
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-view {
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.file-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.file-editor .cm-editor {
+  height: 100%;
+}
+
+.file-message {
+  margin: auto;
+  color: var(--muted);
+}
+
+.file-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.file-banner span {
+  flex: 1;
+}
+
+.file-banner.warn {
+  background: #4b3a12;
+  color: #f5d48a;
+}
+
+.file-banner.error {
+  background: #5a1d1d;
+  color: #f3b1b1;
+}
+
+.file-banner button {
+  background: #00000040;
+  color: inherit;
+  border: 1px solid #ffffff30;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-close .close-dot {
+  display: none;
+}
+
+.tab.dirty .tab-close {
+  visibility: visible;
+}
+
+.tab.dirty .tab-close .close-dot {
+  display: inline;
+  font-size: 10px;
+}
+
+.tab.dirty .tab-close .close-x {
+  display: none;
+}
+
+.tab.dirty .tab-close:hover .close-dot {
+  display: none;
+}
+
+.tab.dirty .tab-close:hover .close-x {
+  display: inline;
+}
+
+.tab.file .tab-title {
+  font-style: normal;
+}
+
+.status-file {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}

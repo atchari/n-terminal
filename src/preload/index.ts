@@ -30,6 +30,19 @@ const api: NTermApi = {
   },
   app: {
     versions: () => ipcRenderer.invoke(IpcChannel.AppVersions),
+    setDirtyCount: (count) => ipcRenderer.send(IpcChannel.AppSetDirty, count),
+  },
+  fs: {
+    listDir: (dir) => ipcRenderer.invoke(IpcChannel.FsListDir, dir),
+    readFile: (path) => ipcRenderer.invoke(IpcChannel.FsReadFile, path),
+    writeFile: (path, content) => ipcRenderer.invoke(IpcChannel.FsWriteFile, path, content),
+    watchDir: (dir) => ipcRenderer.send(IpcChannel.FsWatchDir, dir),
+    unwatchDir: (dir) => ipcRenderer.send(IpcChannel.FsUnwatchDir, dir),
+    onChanged: (cb) => {
+      const listener = (_e: IpcRendererEvent, dir: string, name: string | null): void => cb(dir, name);
+      ipcRenderer.on(IpcChannel.FsChanged, listener);
+      return () => ipcRenderer.removeListener(IpcChannel.FsChanged, listener);
+    },
   },
   clipboard: {
     readText: () => ipcRenderer.invoke(IpcChannel.ClipboardRead),

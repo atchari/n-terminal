@@ -1,8 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { IpcChannel } from '../shared/types';
+import { MAX_EDIT_BYTES } from '../shared/types';
 import type { PtyCreateOptions, ShellKind, VersionInfo } from '../shared/types';
 import { getWindowsBuildNumber, PtyManager } from './pty-manager';
+import { assertInProject, DirWatchers, listDir, readTextFile, writeTextFile } from './fs-service';
 import { runSmoke, SMOKE_PATH } from './smoke';
 import { loadConfig, saveConfig } from './store';
 
@@ -47,7 +49,14 @@ function nodePtyVersion(): string {
   }
 }
 
-export function registerIpc(getWindow: () => BrowserWindow | undefined): PtyManager {
+export interface IpcServices {
+  ptys: PtyManager;
+  watchers: DirWatchers;
+  /** Number of file tabs with unsaved changes, as last reported by the renderer. */
+  dirtyCount(): number;
+}
+
+export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServices {
   const send = (channel: string, ...args: unknown[]): void => {
     const win = getWindow();
     if (win && !win.isDestroyed()) {
@@ -120,6 +129,36 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): PtyMana
     }
   });
 
+  // ---- Files (always limited to the sidebar's project folders) ----
+  const watchers = new DirWatchers((dir, name) => send(IpcChannel.FsChanged, dir, name));
+  ipcMain.handle(IpcChannel.FsListDir, (_e, dir: unknown) => listDir(assertInProject(dir)));
+  ipcMain.handle(IpcChannel.FsReadFile, (_e, path: unknown) => readTextFile(assertInProject(path)));
+  ipcMain.handle(IpcChannel.FsWriteFile, (_e, path: unknown, content: unknown) => {
+    if (typeof content !== 'string' || content.length > MAX_EDIT_BYTES * 2) {
+      throw new Error('Invalid content');
+    }
+    return writeTextFile(assertInProject(path), content);
+  });
+  ipcMain.on(IpcChannel.FsWatchDir, (_e, dir: unknown) => {
+    try {
+      watchers.add(assertInProject(dir));
+    } catch {
+      // Ignore invalid paths.
+    }
+  });
+  ipcMain.on(IpcChannel.FsUnwatchDir, (_e, dir: unknown) => {
+    if (typeof dir === 'string') {
+      watchers.remove(dir);
+    }
+  });
+
+  let dirty = 0;
+  ipcMain.on(IpcChannel.AppSetDirty, (_e, count: unknown) => {
+    if (typeof count === 'number' && Number.isInteger(count) && count >= 0) {
+      dirty = count;
+    }
+  });
+
   ipcMain.handle(IpcChannel.AppVersions, (): VersionInfo => ({
     electron: process.versions.electron,
     chrome: process.versions.chrome,
@@ -128,5 +167,5 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): PtyMana
     windowsBuild: getWindowsBuildNumber(),
   }));
 
-  return ptys;
+  return { ptys, watchers, dirtyCount: () => dirty };
 }

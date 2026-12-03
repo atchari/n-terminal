@@ -5,6 +5,7 @@ import { colorStyle } from '../lib/color-style';
 import { effectiveColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
+import { FileTree } from './FileTree';
 
 interface Props {
   projects: Project[];
@@ -23,6 +24,25 @@ interface Props {
   onRenameTab(id: string, title: string): void;
   /** Right-click: open the color picker for a project or a terminal. */
   onColorMenu(kind: 'project' | 'tab', id: string, x: number, y: number): void;
+  /** Show/hide the project's working tree. */
+  onToggleFiles(projectId: string): void;
+  onOpenFile(projectId: string, path: string): void;
+  /** Path of the file in the active tab (highlighted in the tree). */
+  activeFilePath: string | undefined;
+}
+
+function FolderIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M1.5 3.5h4.2l1.4 1.5h7.4v7.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 const DRAG_TYPE = 'application/x-nterm-project';
@@ -49,7 +69,9 @@ export function Sidebar(props: Props) {
   const { projects, tabs, activeTabId, activeProjectId } = props;
   const [editingTabId, setEditingTabId] = useState<string | undefined>();
   const [dropTarget, setDropTarget] = useState<string | undefined>();
-  const ungrouped = tabsOf(tabs, null);
+  // Files live in the tree and the tab bar; the sidebar lists terminals only.
+  const terminalsOf = (projectId: string | null): Tab[] => tabsOf(tabs, projectId).filter((t) => t.kind !== 'file');
+  const ungrouped = terminalsOf(null);
 
   const renderTab = (tab: Tab, root: string | undefined) => {
     const rel = relativeLocation(tab.cwd, root);
@@ -120,7 +142,7 @@ export function Sidebar(props: Props) {
           </button>
         )}
         {projects.map((project, index) => {
-          const projectTabs = tabsOf(tabs, project.id);
+          const projectTabs = terminalsOf(project.id);
           const selected = activeProjectId === project.id;
           return (
             <section key={project.id} className="project">
@@ -162,6 +184,17 @@ export function Sidebar(props: Props) {
                 {project.collapsed && projectTabs.length > 0 && (
                   <span className="project-count">{projectTabs.length}</span>
                 )}
+                <button
+                  className={`icon-btn files-toggle${project.filesOpen ? ' on' : ''}`}
+                  title={project.filesOpen ? 'Hide files' : 'Show files (working tree)'}
+                  aria-pressed={project.filesOpen === true}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onToggleFiles(project.id);
+                  }}
+                >
+                  <FolderIcon />
+                </button>
                 <span className="project-actions">
                   <button
                     className="icon-btn"
@@ -196,6 +229,13 @@ export function Sidebar(props: Props) {
                 </span>
               </div>
               {!project.collapsed && projectTabs.map((t) => renderTab(t, project.path))}
+              {!project.collapsed && project.filesOpen && (
+                <FileTree
+                  root={project.path}
+                  activeFilePath={props.activeFilePath}
+                  onOpenFile={(path) => props.onOpenFile(project.id, path)}
+                />
+              )}
             </section>
           );
         })}

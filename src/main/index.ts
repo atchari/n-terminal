@@ -1,9 +1,11 @@
-import { app, BrowserWindow, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { join } from 'node:path';
 import { registerIpc } from './ipc';
+import type { IpcServices } from './ipc';
 import { flushConfigSync } from './store';
 
 let mainWindow: BrowserWindow | undefined;
+let services: IpcServices | undefined;
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -46,6 +48,29 @@ function createWindow(): void {
   });
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
 
+  // Ask before closing when files have unsaved changes.
+  let confirmedClose = false;
+  mainWindow.on('close', (e) => {
+    const dirty = services?.dirtyCount() ?? 0;
+    if (confirmedClose || dirty === 0 || !mainWindow) {
+      return;
+    }
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Close without saving', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Unsaved changes',
+      message: `${dirty} file(s) have unsaved changes.`,
+      detail: 'Your changes will be lost if you close now.',
+    });
+    if (choice === 0) {
+      confirmedClose = true;
+    } else {
+      e.preventDefault();
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = undefined;
   });
@@ -68,11 +93,13 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     // Same id as electron-builder's appId so taskbar grouping/pinning matches the installed app.
     app.setAppUserModelId('dev.nterminal.app');
-    const ptys = registerIpc(() => mainWindow);
+    services = registerIpc(() => mainWindow);
+    const { ptys, watchers } = services;
 
     // Kill every PTY before quitting so no shells/claude processes are left behind.
     app.on('before-quit', () => {
       ptys.killAll();
+      watchers.disposeAll();
       flushConfigSync();
     });
     app.on('window-all-closed', () => {

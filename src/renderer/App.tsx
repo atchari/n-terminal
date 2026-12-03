@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RendererKind, VersionInfo } from '../shared/types';
 import { ColorPicker } from './components/ColorPicker';
+import { FileView } from './components/FileView';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
@@ -41,8 +42,18 @@ export function App() {
     void window.nterm.app.versions().then(setVersions);
   }, [load]);
 
+  // Main asks before closing the window while files have unsaved changes.
+  const dirtyCount = ws.tabs.filter((t) => t.dirty).length;
+  useEffect(() => {
+    window.nterm.app.setDirtyCount(dirtyCount);
+  }, [dirtyCount]);
+
   const closeTab = useCallback(
     (id: string) => {
+      const tab = useWorkspace.getState().tabs.find((t) => t.id === id);
+      if (tab?.dirty && !window.confirm(`"${tab.title}" has unsaved changes. Close without saving?`)) {
+        return;
+      }
       useWorkspace.getState().closeTab(id);
       setStatuses((s) => {
         const next = { ...s };
@@ -134,6 +145,7 @@ export function App() {
   }
 
   const status = ws.activeTabId ? statuses[ws.activeTabId] : undefined;
+  const activeTab = ws.tabs.find((t) => t.id === ws.activeTabId);
   const groupTabs = tabsOf(ws.tabs, ws.activeProjectId);
   const activeProject = ws.projects.find((p) => p.id === ws.activeProjectId);
 
@@ -162,6 +174,12 @@ export function App() {
           onCloseTab={closeTab}
           onRenameTab={ws.rename}
           onColorMenu={(kind, id, x, y) => setPicker({ kind, id, x, y })}
+          onToggleFiles={ws.toggleFiles}
+          onOpenFile={(projectId, path) => {
+            ws.openFile(projectId, path);
+            refocus();
+          }}
+          activeFilePath={activeTab?.kind === 'file' ? activeTab.filePath : undefined}
         />
       )}
       <div className="main-column">
@@ -181,7 +199,19 @@ export function App() {
         />
         <main className="terminal-area">
           {ws.tabs
-            .filter((tab) => tab.started)
+            .filter((tab) => tab.started && tab.kind === 'file' && tab.filePath)
+            .map((tab) => (
+              <FileView
+                key={tab.id}
+                path={tab.filePath ?? ''}
+                settings={settings}
+                visible={tab.id === ws.activeTabId}
+                focusToken={focusToken}
+                onDirty={(d) => ws.setDirty(tab.id, d)}
+              />
+            ))}
+          {ws.tabs
+            .filter((tab) => tab.started && tab.kind !== 'file')
             .map((tab) => {
               const project = ws.projects.find((p) => p.id === tab.projectId);
               return (
@@ -263,21 +293,31 @@ export function App() {
         );
       })()}
       <footer className="status-bar">
-        <span title="Renderer actually in use">
-          renderer: <b>{status?.renderer ?? '…'}</b>
-        </span>
-        <span>{status ? `${status.cols}×${status.rows}` : ''}</span>
-        <span>xterm {__XTERM_VERSION__}</span>
-        {versions && (
+        {activeTab?.kind === 'file' && (
+          <span className="status-file" title={activeTab.filePath}>
+            {activeTab.filePath}
+            {activeTab.dirty ? ' ● unsaved — Ctrl+S to save' : ''}
+          </span>
+        )}
+        {activeTab?.kind !== 'file' && (
           <>
-            <span>node-pty {versions.nodePty}</span>
-            <span>
-              conpty: {status?.useConptyDll === undefined ? '…' : status.useConptyDll ? 'bundled dll' : 'Windows inbox'}
+            <span title="Renderer actually in use">
+              renderer: <b>{status?.renderer ?? '…'}</b>
             </span>
-            <span>Win build {versions.windowsBuild}</span>
+            <span>{status ? `${status.cols}×${status.rows}` : ''}</span>
+            <span>xterm {__XTERM_VERSION__}</span>
+            {versions && (
+              <>
+                <span>node-pty {versions.nodePty}</span>
+                <span>
+                  conpty: {status?.useConptyDll === undefined ? '…' : status.useConptyDll ? 'bundled dll' : 'Windows inbox'}
+                </span>
+                <span>Win build {versions.windowsBuild}</span>
+              </>
+            )}
+            {status?.exited !== undefined && <span className="exited">exited ({status.exited})</span>}
           </>
         )}
-        {status?.exited !== undefined && <span className="exited">exited ({status.exited})</span>}
         <span className="spacer" />
         <label>
           renderer

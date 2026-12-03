@@ -1,4 +1,4 @@
-import type { AppConfig, PtyCreateOptions, PtyCreateResult, VersionInfo } from './types';
+import type { AppConfig, DirEntry, PtyCreateOptions, PtyCreateResult, ReadFileResult, VersionInfo } from './types';
 
 export type Unsubscribe = () => void;
 
@@ -23,6 +23,19 @@ export interface NTermApi {
   };
   app: {
     versions(): Promise<VersionInfo>;
+    /** Tell main how many files have unsaved changes (it asks before closing the window). */
+    setDirtyCount(count: number): void;
+  };
+  /** File access, limited by main to the sidebar's project folders. */
+  fs: {
+    listDir(dir: string): Promise<DirEntry[]>;
+    readFile(path: string): Promise<ReadFileResult>;
+    /** Returns the new mtime. */
+    writeFile(path: string, content: string): Promise<number>;
+    watchDir(dir: string): void;
+    unwatchDir(dir: string): void;
+    /** Something in a watched folder changed; name is the entry, or null if unknown. */
+    onChanged(cb: (dir: string, name: string | null) => void): Unsubscribe;
   };
   /** Clipboard goes through main: navigator.clipboard.readText is blocked in the sandboxed renderer. */
   clipboard: {

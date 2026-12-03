@@ -9,11 +9,19 @@ export interface Project {
   path: string;
   color?: string;
   collapsed: boolean;
+  /** Whether the file tree is shown under the project in the sidebar. */
+  filesOpen?: boolean;
   order: number;
 }
 
+export type TabKind = 'terminal' | 'file';
+
 export interface TabState {
   id: string;
+  /** Missing = 'terminal' (configs written before file tabs existed). */
+  kind?: TabKind;
+  /** Absolute path of the open file (file tabs only). */
+  filePath?: string;
   projectId: string | null;
   title: string;
   /** True when the user renamed the tab (title is then not updated automatically). */
@@ -116,6 +124,27 @@ export const IpcChannel = {
   ConfigSave: 'config:save',
   DialogPickFolder: 'dialog:pickFolder',
   AppVersions: 'app:versions',
+  FsListDir: 'fs:listDir',
+  FsReadFile: 'fs:readFile',
+  FsWriteFile: 'fs:writeFile',
+  FsWatchDir: 'fs:watchDir',
+  FsUnwatchDir: 'fs:unwatchDir',
+  FsChanged: 'fs:changed',
+  AppSetDirty: 'app:setDirty',
   ClipboardRead: 'clipboard:readText',
   ClipboardWrite: 'clipboard:writeText',
 } as const;
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'dir';
+}
+
+export type ReadFileResult =
+  | { kind: 'text'; content: string; mtimeMs: number }
+  | { kind: 'binary'; size: number }
+  | { kind: 'tooLarge'; size: number };
+
+/** Files larger than this are not opened in the editor. */
+export const MAX_EDIT_BYTES = 5 * 1024 * 1024;

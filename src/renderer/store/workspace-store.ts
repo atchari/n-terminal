@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { basename, dirname } from '../lib/fs-watch';
 import type { AppConfig, Project, ShellKind, TabState } from '../../shared/types';
 
 /** Runtime tab state on top of what is persisted. */
@@ -8,7 +9,11 @@ export interface Tab extends TabState {
   autoTitle: string;
   /** Shells are spawned lazily: a restored tab starts only when it is first shown. */
   started: boolean;
+  /** File tabs: the editor has unsaved changes. */
+  dirty: boolean;
 }
+
+export const isFileTab = (t: Tab): boolean => t.kind === 'file';
 
 export interface NewTabOptions {
   projectId?: string | null;
@@ -51,6 +56,10 @@ interface WorkspaceState {
   setAutoTitle(id: string, title: string): void;
   setCwd(id: string, cwd: string): void;
   toggleSidebar(): void;
+  /** Open a file in its project (or focus the tab if it is already open). */
+  openFile(projectId: string | null, path: string): string;
+  setDirty(id: string, dirty: boolean): void;
+  toggleFiles(projectId: string): void;
   /** undefined = no color (a tab then shows its project's color). */
   setProjectColor(id: string, color: string | undefined): void;
   setTabColor(id: string, color: string | undefined): void;
@@ -105,8 +114,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const tabs: Tab[] = config.tabs.map((t) => ({
       ...t,
       renamed: t.renamed === true,
-      autoTitle: t.renamed ? folderName(t.cwd) : t.title,
+      autoTitle: t.kind === 'file' && t.filePath ? basename(t.filePath) : t.renamed ? folderName(t.cwd) : t.title,
       started: false,
+      dirty: false,
     }));
     set({ hydrated: true, projects, tabs, defaultShell: config.settings.defaultShell });
 
@@ -141,6 +151,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
         }
         if (t.startupCommand) {
           out.startupCommand = t.startupCommand;
+        }
+        if (t.kind === 'file' && t.filePath) {
+          out.kind = 'file';
+          out.filePath = t.filePath;
         }
         return out;
       }),
@@ -230,6 +244,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       pinned: false,
       order: group.length > 0 ? Math.max(...group.map((t) => t.order)) + 1 : 0,
       started: false,
+      dirty: false,
     };
     if (opts.startupCommand) {
       tab.startupCommand = opts.startupCommand;
@@ -309,6 +324,60 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   toggleSidebar() {
     set({ sidebarVisible: !get().sidebarVisible });
+  },
+
+  openFile(projectId, path) {
+    const lower = path.toLowerCase();
+    const existing = get().tabs.find((t) => t.kind === 'file' && t.filePath?.toLowerCase() === lower);
+    if (existing) {
+      get().activate(existing.id);
+      return existing.id;
+    }
+    const { tabs, defaultShell } = get();
+    const group = tabsOf(tabs, projectId);
+    const name = basename(path);
+    const tab: Tab = {
+      id: crypto.randomUUID(),
+      kind: 'file',
+      filePath: path,
+      projectId,
+      title: name,
+      renamed: false,
+      autoTitle: name,
+      cwd: dirname(path),
+      shell: defaultShell,
+      pinned: false,
+      order: group.length > 0 ? Math.max(...group.map((t) => t.order)) + 1 : 0,
+      started: false,
+      dirty: false,
+    };
+    set({ tabs: [...tabs, tab] });
+    get().activate(tab.id);
+    return tab.id;
+  },
+
+  setDirty(id, dirty) {
+    const tab = get().tabs.find((t) => t.id === id);
+    if (tab && tab.dirty !== dirty) {
+      set({ tabs: patch(get().tabs, id, (t) => ({ ...t, dirty })) });
+    }
+  },
+
+  toggleFiles(projectId) {
+    set({
+      projects: get().projects.map((p) => {
+        if (p.id !== projectId) {
+          return p;
+        }
+        const next = { ...p, collapsed: false };
+        if (p.filesOpen) {
+          delete next.filesOpen;
+        } else {
+          next.filesOpen = true;
+        }
+        return next;
+      }),
+    });
   },
 
   setProjectColor(id, color) {

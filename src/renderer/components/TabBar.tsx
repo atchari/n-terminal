@@ -32,13 +32,13 @@ export function TabBar({ tabs, projects, activeId, onColorMenu, onActivate, onCl
             key={tab.id}
             role="tab"
             aria-selected={active}
-            className={`tab${active ? ' active' : ''}${color ? ' colored' : ''}`}
+            className={`tab${active ? ' active' : ''}${color ? ' colored' : ''}${tab.kind === 'file' ? ' file' : ''}${tab.dirty ? ' dirty' : ''}`}
             style={colorStyle(color)}
             onContextMenu={(e) => {
               e.preventDefault();
               onColorMenu(tab.id, e.clientX, e.clientY);
             }}
-            title={`${tab.title}\n${tab.cwd || '~'}`}
+            title={tab.kind === 'file' ? tab.filePath : `${tab.title}\n${tab.cwd || '~'}`}
             onMouseDown={(e) => {
               // Middle click closes, like browsers / VS Code.
               if (e.button === 1) {
@@ -47,7 +47,12 @@ export function TabBar({ tabs, projects, activeId, onColorMenu, onActivate, onCl
               }
             }}
             onClick={() => onActivate(tab.id)}
-            onDoubleClick={() => setEditingId(tab.id)}
+            onDoubleClick={() => {
+              // File tabs are named after their file.
+              if (tab.kind !== 'file') {
+                setEditingId(tab.id);
+              }
+            }}
           >
             <EditableTitle
               className="tab-title"
@@ -65,14 +70,15 @@ export function TabBar({ tabs, projects, activeId, onColorMenu, onActivate, onCl
             />
             <button
               className="tab-close"
-              title="Close (Ctrl+W)"
+              title={tab.dirty ? 'Unsaved changes — close (Ctrl+W)' : 'Close (Ctrl+W)'}
               aria-label={`Close ${tab.title}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onClose(tab.id);
               }}
             >
-              ×
+              <span className="close-x">×</span>
+              <span className="close-dot">●</span>
             </button>
           </div>
         );

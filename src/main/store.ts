@@ -57,6 +57,9 @@ function sanitizeProject(raw: unknown, index: number): Project | undefined {
   if (isColor(raw['color'])) {
     p.color = raw['color'];
   }
+  if (raw['filesOpen'] === true) {
+    p.filesOpen = true;
+  }
   return p;
 }
 
@@ -80,6 +83,14 @@ function sanitizeTab(raw: unknown, index: number, projectIds: Set<string>): TabS
   }
   if (isString(raw['startupCommand'])) {
     t.startupCommand = raw['startupCommand'].slice(0, 1000);
+  }
+  if (raw['kind'] === 'file') {
+    if (!isAbsPath(raw['filePath'])) {
+      return undefined;
+    }
+    t.kind = 'file';
+    t.filePath = raw['filePath'];
+    delete t.startupCommand;
   }
   // Only project terminals and pinned tabs are persisted.
   return t.projectId !== null || t.pinned ? t : undefined;
@@ -173,4 +184,9 @@ export function flushConfigSync(): void {
   } catch (e) {
     console.error('Failed to flush config', e);
   }
+}
+
+/** Root folders of the projects currently in the sidebar (file access is limited to these). */
+export function getProjectRoots(): string[] {
+  return cache ? cache.projects.map((p) => p.path) : [];
 }
