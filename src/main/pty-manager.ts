@@ -115,7 +115,7 @@ function buildEnv(locale: string, appVersion: string): Record<string, string> {
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   delete env['ELECTRON_ENABLE_LOGGING'];
-  env['TERM_PROGRAM'] = 'thaiterm';
+  env['TERM_PROGRAM'] = 'n-terminal';
   env['TERM_PROGRAM_VERSION'] = appVersion;
   const lang = env['LANG'];
   if (!lang || (lang.search(/\.UTF-8$/) === -1 && lang.search(/\.utf8$/) === -1 && lang.search(/\.euc.+/) === -1)) {

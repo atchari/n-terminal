@@ -1,4 +1,4 @@
-# AGENTS.md — ThaiTerm
+# AGENTS.md — n-terminal
 
 A Windows terminal app built for working with Claude Code. It must render **Thai correctly** (vowels above/below the line and tone marks must not disappear or shift), and it organizes tabs by project folder, with pinning and colors.
 
@@ -161,7 +161,7 @@ term.unicode.activeVersion = '11';
 - Only change a value away from VS Code's if a Phase 0 test fails, and record the reason in `docs/thai-test-results.md`
 
 ### Acceptance test (must pass in Phase 0 before any feature work)
-In a ThaiTerm tab, run `claude` and check each case:
+In an n-terminal tab, run `claude` and check each case:
 
 | # | Case | Pass criteria |
 |---|---|---|
@@ -171,7 +171,7 @@ In a ThaiTerm tab, run `claude` and check each case:
 | T4 | Ask Claude to reply with a long Thai paragraph | Wraps at the right edge correctly; nothing overlaps |
 | T5 | `echo สวัสดีครับ ภาษาไทย` in plain pwsh | Same as Windows Terminal |
 | T6 | Resize the window while Thai text is on screen | Reflows correctly |
-| T7 | Open the same folder in the VS Code terminal and run T1–T4 side by side | ThaiTerm looks the same as VS Code |
+| T7 | Open the same folder in the VS Code terminal and run T1–T4 side by side | n-terminal looks the same as VS Code |
 
 Record results in `docs/thai-test-results.md` (xterm/node-pty versions, renderer actually in use, pass/fail per case, screenshot) **and report to the user before starting Phase 1**.
 

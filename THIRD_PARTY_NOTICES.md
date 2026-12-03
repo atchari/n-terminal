@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-ThaiTerm includes code adapted from the following projects.
+n-terminal includes code adapted from the following projects.
 
 ## Visual Studio Code
 

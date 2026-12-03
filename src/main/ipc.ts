@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { IpcChannel } from '../shared/types';
 import type { PtyCreateOptions, ShellKind, VersionInfo } from '../shared/types';
@@ -111,6 +111,13 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): PtyMana
     const opts: Electron.OpenDialogOptions = { properties: ['openDirectory'] };
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
+  });
+
+  ipcMain.handle(IpcChannel.ClipboardRead, () => clipboard.readText());
+  ipcMain.handle(IpcChannel.ClipboardWrite, (_e, text: unknown) => {
+    if (typeof text === 'string') {
+      clipboard.writeText(text);
+    }
   });
 
   ipcMain.handle(IpcChannel.AppVersions, (): VersionInfo => ({

@@ -13,13 +13,13 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   loaded: false,
   config: DEFAULT_CONFIG,
   async load() {
-    const config = await window.thaiterm.config.load();
+    const config = await window.nterm.config.load();
     set({ config, loaded: true });
   },
   updateSettings(patch) {
     const prev = get().config;
     const config: AppConfig = { ...prev, settings: { ...prev.settings, ...patch } };
     set({ config });
-    void window.thaiterm.config.save(config);
+    void window.nterm.config.save(config);
   },
 }));

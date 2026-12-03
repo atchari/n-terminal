@@ -2,8 +2,8 @@ import type { AppConfig, PtyCreateOptions, PtyCreateResult, VersionInfo } from '
 
 export type Unsubscribe = () => void;
 
-/** The only surface the renderer can use; exposed by the preload script as `window.thaiterm`. */
-export interface ThaiTermApi {
+/** The only surface the renderer can use; exposed by the preload script as `window.nterm`. */
+export interface NTermApi {
   pty: {
     create(opts: PtyCreateOptions): Promise<PtyCreateResult>;
     write(sessionId: string, data: string): void;
@@ -23,5 +23,10 @@ export interface ThaiTermApi {
   };
   app: {
     versions(): Promise<VersionInfo>;
+  };
+  /** Clipboard goes through main: navigator.clipboard.readText is blocked in the sandboxed renderer. */
+  clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
   };
 }

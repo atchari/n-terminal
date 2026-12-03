@@ -1,5 +1,5 @@
-appId: dev.thaiterm.app
-productName: ThaiTerm
+appId: dev.nterminal.app
+productName: n-terminal
 directories:
   buildResources: build
   output: dist

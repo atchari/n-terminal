@@ -108,4 +108,6 @@ export const IpcChannel = {
   ConfigSave: 'config:save',
   DialogPickFolder: 'dialog:pickFolder',
   AppVersions: 'app:versions',
+  ClipboardRead: 'clipboard:readText',
+  ClipboardWrite: 'clipboard:writeText',
 } as const;

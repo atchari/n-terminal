@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IpcRendererEvent } from 'electron';
-import type { ThaiTermApi } from '../shared/api';
+import type { NTermApi } from '../shared/api';
 import { IpcChannel } from '../shared/types';
 
-const api: ThaiTermApi = {
+const api: NTermApi = {
   pty: {
     create: (opts) => ipcRenderer.invoke(IpcChannel.PtyCreate, opts),
     write: (id, data) => ipcRenderer.send(IpcChannel.PtyWrite, id, data),
@@ -31,6 +31,10 @@ const api: ThaiTermApi = {
   app: {
     versions: () => ipcRenderer.invoke(IpcChannel.AppVersions),
   },
+  clipboard: {
+    readText: () => ipcRenderer.invoke(IpcChannel.ClipboardRead),
+    writeText: (text) => ipcRenderer.invoke(IpcChannel.ClipboardWrite, text),
+  },
 };
 
-contextBridge.exposeInMainWorld('thaiterm', api);
+contextBridge.exposeInMainWorld('nterm', api);

@@ -31,7 +31,7 @@ export function startPtyBus(): void {
     return;
   }
   started = true;
-  window.thaiterm.pty.onData((id, data) => {
+  window.nterm.pty.onData((id, data) => {
     const e = entry(id);
     if (e.onData) {
       e.onData(data);
@@ -39,7 +39,7 @@ export function startPtyBus(): void {
       e.pending.push(data);
     }
   });
-  window.thaiterm.pty.onExit((id, code) => {
+  window.nterm.pty.onExit((id, code) => {
     const e = entry(id);
     if (e.onExit) {
       e.onExit(code);
@@ -75,6 +75,6 @@ export function ackData(id: string, charCount: number): void {
   e.unsentAck += charCount;
   while (e.unsentAck > FlowControl.CharCountAckSize) {
     e.unsentAck -= FlowControl.CharCountAckSize;
-    window.thaiterm.pty.ack(id, FlowControl.CharCountAckSize);
+    window.nterm.pty.ack(id, FlowControl.CharCountAckSize);
   }
 }

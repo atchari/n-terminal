@@ -5,7 +5,7 @@ Reference: `microsoft/vscode` tag **1.148.0** (commit `661626d0`), the same vers
 
 ## Versions (package.json @ 1.148.0)
 
-| Package | VS Code range | ThaiTerm (pinned exact) |
+| Package | VS Code range | n-terminal (pinned exact) |
 |---|---|---|
 | `@xterm/xterm` | `^6.1.0-beta.337` | `6.1.0-beta.337` |
 | `@xterm/addon-unicode11` | `^0.10.0-beta.331` | `0.10.0-beta.331` |
@@ -44,7 +44,7 @@ Values that matter (with VS Code defaults resolved):
 | `vtExtensions` | `{ kittyKeyboard: true, win32InputMode: false }` |
 | `allowTransparency` | `enableImages` → false |
 | `windowOptions` | `getWinSizePixels`, `getCellSizePixels`, `getWinSizeChars` all true |
-| `scrollback` | 1000 (ThaiTerm uses 10000 per AGENTS.md; no rendering impact) |
+| `scrollback` | 1000 (n-terminal uses 10000 per AGENTS.md; no rendering impact) |
 
 - `_updateUnicodeVersion()`: if setting is `'11'` (default), load `Unicode11Addon`, then set
   `raw.unicode.activeVersion = '11'`. **No graphemes addon.**
@@ -83,7 +83,7 @@ spawn(executable, args, { name: basename(executable), cwd, env, cols, rows,
 - **`terminal.integrated.windowsUseConptyDll` defaults to `true`** — VS Code uses node-pty's bundled conpty.dll /
   OpenConsole.exe (v1.25.260303002), not the inbox ConPTY in Windows. This is likely a big part of why Thai is correct
   in VS Code: the width/grapheme handling lives in ConPTY, and the bundled one is much newer than the inbox one.
-  ThaiTerm defaults to the same, with a `useConptyDll` setting/toggle for debugging.
+  n-terminal defaults to the same, with a `useConptyDll` setting/toggle for debugging.
 - `setParentWindow(hwndBuffer)` right after spawn when using conpty.dll (dialogs appear in front of the app).
 - Kill/spawn throttle: ≥250 ms between kill/spawn (+50 ms spacing) — **skipped when using conpty.dll**.
 - Shutdown: queue exit; actual `kill()` after 250 ms with no data (`DataFlushTimeout`), max 5000 ms.
@@ -95,7 +95,7 @@ spawn(executable, args, { name: basename(executable), cwd, env, cols, rows,
 ## terminalEnvironment.ts — env
 
 `TERM_PROGRAM=vscode`, `TERM_PROGRAM_VERSION`, `COLORTERM=truecolor`, and `LANG=<locale>.UTF-8` when `LANG` is
-missing or not UTF-8 (`detectLocale: auto`). ThaiTerm does the same but sets `TERM_PROGRAM=thaiterm` so tools don't
+missing or not UTF-8 (`detectLocale: auto`). n-terminal does the same but sets `TERM_PROGRAM=n-terminal` so tools don't
 try to connect to a VS Code IDE integration. **If T7 shows a difference vs VS Code, this is the first env var to try.**
 
 ## Not copied (intentionally)

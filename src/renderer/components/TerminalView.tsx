@@ -22,7 +22,7 @@ interface Props {
 
 function killQuietly(id: string): void {
   // The session may already have exited on its own.
-  window.thaiterm.pty.kill(id).catch(() => undefined);
+  window.nterm.pty.kill(id).catch(() => undefined);
 }
 
 /** One xterm + one PTY. Kept mounted while hidden; refit when it becomes visible again. */
@@ -79,7 +79,7 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
       status.rows = rows;
       emit();
       if (sessionId) {
-        window.thaiterm.pty.resize(sessionId, cols, rows);
+        window.nterm.pty.resize(sessionId, cols, rows);
       }
     });
 
@@ -92,14 +92,18 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
       const key = ev.key.toLowerCase();
       if (ev.ctrlKey && !ev.altKey && key === 'c' && (ev.shiftKey || term.hasSelection())) {
         if (term.hasSelection()) {
-          void navigator.clipboard.writeText(term.getSelection());
+          void window.nterm.clipboard.writeText(term.getSelection());
           term.clearSelection();
         }
         ev.preventDefault();
         return false;
       }
       if (ev.ctrlKey && ev.shiftKey && !ev.altKey && key === 'v') {
-        void navigator.clipboard.readText().then((text) => term.paste(text));
+        void window.nterm.clipboard.readText().then((text) => {
+          if (text) {
+            term.paste(text);
+          }
+        });
         ev.preventDefault();
         return false;
       }
@@ -108,16 +112,16 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
 
     term.onData((data) => {
       if (sessionId) {
-        window.thaiterm.pty.write(sessionId, data);
+        window.nterm.pty.write(sessionId, data);
       }
     });
     term.onBinary((data) => {
       if (sessionId) {
-        window.thaiterm.pty.write(sessionId, data);
+        window.nterm.pty.write(sessionId, data);
       }
     });
 
-    void window.thaiterm.pty
+    void window.nterm.pty
       .create({ cwd, shell, cols: Math.max(1, term.cols), rows: Math.max(1, term.rows) })
       .then((res) => {
         if (disposed) {
@@ -127,7 +131,7 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
         const id = res.sessionId;
         sessionId = id;
         status.useConptyDll = res.useConptyDll;
-        handle.onProcessReady(res.windowsPty, res.useConptyDll, (d) => window.thaiterm.pty.write(id, d));
+        handle.onProcessReady(res.windowsPty, res.useConptyDll, (d) => window.nterm.pty.write(id, d));
         detach = attachSession(
           id,
           (data) => term.write(data, () => ackData(id, data.length)),
@@ -139,7 +143,7 @@ export function TerminalView({ settings, cwd, shell, visible, onStatus }: Props)
           },
         );
         // Sync size in case it changed while spawning.
-        window.thaiterm.pty.resize(id, term.cols, term.rows);
+        window.nterm.pty.resize(id, term.cols, term.rows);
         emit();
       })
       .catch((e: unknown) => {

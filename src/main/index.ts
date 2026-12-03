@@ -10,7 +10,7 @@ function createWindow(): void {
     height: 800,
     minWidth: 480,
     minHeight: 300,
-    title: 'ThaiTerm',
+    title: 'n-terminal',
     backgroundColor: '#1e1e1e',
     autoHideMenuBar: true,
     show: false,

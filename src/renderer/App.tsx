@@ -18,7 +18,7 @@ export function App() {
 
   useEffect(() => {
     void load();
-    void window.thaiterm.app.versions().then(setVersions);
+    void window.nterm.app.versions().then(setVersions);
   }, [load]);
 
   const onStatus = useCallback((s: TerminalStatus) => setStatus(s), []);

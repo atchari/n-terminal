@@ -1,6 +1,6 @@
 {
-  "name": "thaiterm",
-  "productName": "ThaiTerm",
+  "name": "n-terminal",
+  "productName": "n-terminal",
   "version": "0.1.0",
   "description": "A Windows terminal for Claude Code that renders Thai correctly",
   "main": "./out/main/index.js",

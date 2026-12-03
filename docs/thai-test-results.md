@@ -33,7 +33,7 @@ All xterm options are VS Code's values; nothing has been changed away from them.
 
 Screenshots: [WebGL](screenshots/phase0-t5-webgl.png), [DOM](screenshots/phase0-t5-dom.png).
 
-Automated checks were done with the dev-only smoke mode (`$env:THAITERM_SMOKE = "<png path>"; npm start`), which types a
+Automated checks were done with the dev-only smoke mode (`$env:NTERM_SMOKE = "<png path>"; npm start`), which types a
 Thai `echo` into the shell, saves a screenshot and quits.
 
 ### Observation to check in T7
@@ -45,7 +45,7 @@ setting, so VS Code should look identical. If it does **not**, record it here be
 ## How to debug on a real machine
 
 The status bar shows the renderer actually in use, the size, versions and which ConPTY is used. Switches (saved to
-`%APPDATA%\ThaiTerm\config.json`, terminal restarts on change):
+`%APPDATA%\n-terminal\config.json`, terminal restarts on change):
 
 - `renderer`: auto / webgl / dom
 - `lineHeight`
