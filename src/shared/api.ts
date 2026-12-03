@@ -26,6 +26,10 @@ export interface NTermApi {
     /** Tell main how many files have unsaved changes (it asks before closing the window). */
     setDirtyCount(count: number): void;
   };
+  project: {
+    /** VS Code Peacock color from <root>/.vscode/settings.json (read-only), or null. */
+    peacockColor(root: string): Promise<string | null>;
+  };
   /** File access, limited by main to the sidebar's project folders. */
   fs: {
     listDir(dir: string): Promise<DirEntry[]>;

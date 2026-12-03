@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
 import type { TerminalStatus } from './components/TerminalView';
+import { refreshPeacock } from './lib/peacock';
 import { persistNow, useConfigStore } from './store/config-store';
 import { folderName, tabsOf, useWorkspace } from './store/workspace-store';
 
@@ -32,14 +33,22 @@ export function App() {
   useEffect(() => {
     void load().then(() => {
       useWorkspace.getState().hydrate(useConfigStore.getState().config);
+      void refreshPeacock();
       // Save whenever projects/terminals change (main debounces and writes atomically).
       useWorkspace.subscribe((s, prev) => {
         if (s.projects !== prev.projects || s.tabs !== prev.tabs || s.activeTabId !== prev.activeTabId) {
           persistNow();
         }
+        if (s.projects.length !== prev.projects.length) {
+          void refreshPeacock();
+        }
       });
     });
     void window.nterm.app.versions().then(setVersions);
+    // Pick up Peacock color changes made in VS Code when coming back to this window.
+    const onFocus = (): void => void refreshPeacock();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [load]);
 
   // Main asks before closing the window while files have unsaved changes.
@@ -154,6 +163,7 @@ export function App() {
       {ws.sidebarVisible && (
         <Sidebar
           projects={ws.projects}
+          peacock={ws.peacock}
           tabs={ws.tabs}
           activeTabId={ws.activeTabId}
           activeProjectId={ws.activeProjectId}
@@ -190,6 +200,7 @@ export function App() {
         <TabBar
           tabs={groupTabs}
           projects={ws.projects}
+          peacock={ws.peacock}
           activeId={ws.activeTabId}
           onColorMenu={(id, x, y) => setPicker({ kind: 'tab', id, x, y })}
           onActivate={(id) => {
@@ -280,9 +291,23 @@ export function App() {
           <ColorPicker
             x={picker.x}
             y={picker.y}
-            title={project ? `Project color: ${project.name}` : `Terminal color: ${tab?.title ?? ''}`}
-            value={project ? project.color : tab?.color}
-            clearLabel={project ? 'No color' : tab?.projectId ? 'Use project color' : 'No color'}
+            title={
+              project
+                ? `Project color: ${project.name}${!project.color && ws.peacock[project.id] ? ' (from Peacock)' : ''}`
+                : `Terminal color: ${tab?.title ?? ''}`
+            }
+            value={project ? (project.color ?? ws.peacock[project.id]) : tab?.color}
+            clearLabel={
+              project
+                ? ws.peacock[project.id]
+                  ? `Reset to Peacock color (${ws.peacock[project.id]})`
+                  : 'No color'
+                : tab?.projectId
+                  ? 'Use project color'
+                  : 'No color'
+            }
+            clearSwatch={project ? ws.peacock[project.id] : undefined}
+            clearDisabled={project ? !project.color : !tab?.color}
             onPick={(color) => {
               if (project) {
                 ws.setProjectColor(project.id, color);

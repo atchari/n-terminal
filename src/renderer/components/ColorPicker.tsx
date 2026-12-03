@@ -23,12 +23,16 @@ interface Props {
   value: string | undefined;
   /** Shown on the "no color" button, e.g. "Use project color". */
   clearLabel: string;
+  /** Color shown next to the clear button (e.g. the Peacock color it resets to). */
+  clearSwatch?: string;
+  /** Nothing to clear (already using the fallback). */
+  clearDisabled?: boolean;
   onPick(color: string | undefined): void;
   onClose(): void;
 }
 
 /** Popup palette opened by right-clicking a tab or project. */
-export function ColorPicker({ x, y, title, value, clearLabel, onPick, onClose }: Props) {
+export function ColorPicker({ x, y, title, value, clearLabel, clearSwatch, clearDisabled, onPick, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const [hex, setHex] = useState(value ?? '');
@@ -117,7 +121,8 @@ export function ColorPicker({ x, y, title, value, clearLabel, onPick, onClose }:
           Apply
         </button>
       </div>
-      <button className="color-clear" onClick={() => onPick(undefined)}>
+      <button className="color-clear" disabled={clearDisabled} onClick={() => onPick(undefined)}>
+        {clearSwatch && <span className="clear-swatch" style={{ background: clearSwatch }} />}
         {clearLabel}
       </button>
     </div>

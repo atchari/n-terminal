@@ -32,7 +32,7 @@ interface Saved {
 }
 
 function parse(content: string): { text: string; eol: '\n' | '\r\n'; bom: boolean } {
-  const bom = content.startsWith('﻿');
+  const bom = content.startsWith('\uFEFF');
   const body = bom ? content.slice(1) : content;
   const eol = body.includes('\r\n') ? '\r\n' : '\n';
   return { text: body.replace(/\r\n/g, '\n'), eol, bom };
@@ -118,7 +118,7 @@ export function FileView({ path, settings, visible, focusToken, onDirty }: Props
       }
       const { eol, bom } = savedRef.current;
       const text = view.state.doc.toString();
-      const out = (bom ? '﻿' : '') + (eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text);
+      const out = (bom ? '\uFEFF' : '') + (eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text);
       try {
         await window.nterm.fs.writeFile(path, out);
         markSaved(text, eol, bom);

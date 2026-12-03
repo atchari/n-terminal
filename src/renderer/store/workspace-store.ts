@@ -37,6 +37,8 @@ interface WorkspaceState {
   lastTabByGroup: Record<string, string>;
   defaultShell: ShellKind;
   sidebarVisible: boolean;
+  /** Peacock colors read from each project's .vscode/settings.json (not saved; re-read on start/focus). */
+  peacock: Record<string, string>;
 
   hydrate(config: AppConfig): void;
   toPersisted(): Pick<AppConfig, 'projects' | 'tabs' | 'activeTabId'>;
@@ -62,14 +64,20 @@ interface WorkspaceState {
   openFile(projectId: string | null, path: string): string;
   setDirty(id: string, dirty: boolean): void;
   toggleFiles(projectId: string): void;
+  setPeacock(colors: Record<string, string>): void;
   /** undefined = no color (a tab then shows its project's color). */
   setProjectColor(id: string, color: string | undefined): void;
   setTabColor(id: string, color: string | undefined): void;
 }
 
-/** A tab's own color wins over its project's color. */
-export function effectiveColor(tab: Tab, projects: Project[]): string | undefined {
-  return tab.color ?? projects.find((p) => p.id === tab.projectId)?.color;
+/** A color set in n-terminal wins over the project's Peacock color. */
+export function projectColor(project: Project | undefined, peacock: Record<string, string>): string | undefined {
+  return project ? (project.color ?? peacock[project.id]) : undefined;
+}
+
+/** A tab's own color wins over its project's color (which may come from Peacock). */
+export function effectiveColor(tab: Tab, projects: Project[], peacock: Record<string, string>): string | undefined {
+  return tab.color ?? projectColor(projects.find((p) => p.id === tab.projectId), peacock);
 }
 
 function withColor<T extends { color?: string }>(item: T, color: string | undefined): T {
@@ -110,6 +118,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   lastTabByGroup: {},
   defaultShell: 'pwsh',
   sidebarVisible: true,
+  peacock: {},
 
   hydrate(config) {
     const projects = [...config.projects].sort((a, b) => a.order - b.order);
@@ -363,6 +372,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ tabs: [...tabs, tab] });
     get().activate(tab.id);
     return tab.id;
+  },
+
+  setPeacock(colors) {
+    const prev = get().peacock;
+    const same =
+      Object.keys(prev).length === Object.keys(colors).length && Object.entries(colors).every(([k, v]) => prev[k] === v);
+    if (!same) {
+      set({ peacock: colors });
+    }
   },
 
   setDirty(id, dirty) {

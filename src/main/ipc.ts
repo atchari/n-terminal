@@ -5,6 +5,7 @@ import { MAX_EDIT_BYTES } from '../shared/types';
 import type { PtyCreateOptions, ShellKind, VersionInfo } from '../shared/types';
 import { getWindowsBuildNumber, PtyManager } from './pty-manager';
 import { assertInProject, DirWatchers, listDir, readTextFile, writeTextFile } from './fs-service';
+import { readPeacockColor } from './peacock';
 import { runSmoke, SMOKE_PATH } from './smoke';
 import { loadConfig, saveConfig } from './store';
 
@@ -131,6 +132,7 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServ
 
   // ---- Files (always limited to the sidebar's project folders) ----
   const watchers = new DirWatchers((dir, name) => send(IpcChannel.FsChanged, dir, name));
+  ipcMain.handle(IpcChannel.PeacockColor, (_e, root: unknown) => readPeacockColor(assertInProject(root)));
   ipcMain.handle(IpcChannel.FsListDir, (_e, dir: unknown) => listDir(assertInProject(dir)));
   ipcMain.handle(IpcChannel.FsReadFile, (_e, path: unknown) => readTextFile(assertInProject(path)));
   ipcMain.handle(IpcChannel.FsWriteFile, (_e, path: unknown, content: unknown) => {

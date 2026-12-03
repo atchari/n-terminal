@@ -9,6 +9,7 @@ interface Props {
   /** Tabs of the active project (or of Ungrouped). */
   tabs: Tab[];
   projects: Project[];
+  peacock: Record<string, string>;
   activeId: string | undefined;
   /** Right-click: open the color picker for a tab. */
   onColorMenu(id: string, x: number, y: number): void;
@@ -19,14 +20,14 @@ interface Props {
   onOpenClaude(): void;
 }
 
-export function TabBar({ tabs, projects, activeId, onColorMenu, onActivate, onClose, onRename, onNew, onOpenClaude }: Props) {
+export function TabBar({ tabs, projects, peacock, activeId, onColorMenu, onActivate, onClose, onRename, onNew, onOpenClaude }: Props) {
   const [editingId, setEditingId] = useState<string | undefined>();
 
   return (
     <div className="tab-bar" role="tablist">
       {tabs.map((tab) => {
         const active = tab.id === activeId;
-        const color = effectiveColor(tab, projects);
+        const color = effectiveColor(tab, projects, peacock);
         return (
           <div
             key={tab.id}

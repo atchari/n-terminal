@@ -2,13 +2,14 @@ import { useState } from 'react';
 import type { DragEvent } from 'react';
 import type { Project } from '../../shared/types';
 import { colorStyle } from '../lib/color-style';
-import { effectiveColor, samePath, tabsOf } from '../store/workspace-store';
+import { effectiveColor, projectColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
 import { FileTree } from './FileTree';
 
 interface Props {
   projects: Project[];
+  peacock: Record<string, string>;
   tabs: Tab[];
   activeTabId: string | undefined;
   activeProjectId: string | null;
@@ -67,7 +68,7 @@ function relativeLocation(cwd: string, root: string | undefined): string {
 }
 
 export function Sidebar(props: Props) {
-  const { projects, tabs, activeTabId, activeProjectId } = props;
+  const { projects, peacock, tabs, activeTabId, activeProjectId } = props;
   const [editingTabId, setEditingTabId] = useState<string | undefined>();
   const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
   const [dropTarget, setDropTarget] = useState<string | undefined>();
@@ -79,7 +80,7 @@ export function Sidebar(props: Props) {
     const rel = relativeLocation(tab.cwd, root);
     // Don't repeat the folder when the title already is that folder's name.
     const where = rel && rel.toLowerCase() !== tab.title.toLowerCase() ? rel : '';
-    const color = effectiveColor(tab, projects);
+    const color = effectiveColor(tab, projects, peacock);
     return (
       <div
         key={tab.id}
@@ -146,11 +147,13 @@ export function Sidebar(props: Props) {
         {projects.map((project, index) => {
           const projectTabs = terminalsOf(project.id);
           const selected = activeProjectId === project.id;
+          const pColor = projectColor(project, peacock);
+          const fromPeacock = !project.color && peacock[project.id] !== undefined;
           return (
             <section key={project.id} className="project">
               <div
-                className={`project-header${selected ? ' selected' : ''}${dropTarget === project.id ? ' drop-target' : ''}${project.color ? ' colored' : ''}`}
-                style={colorStyle(project.color)}
+                className={`project-header${selected ? ' selected' : ''}${dropTarget === project.id ? ' drop-target' : ''}${pColor ? ' colored' : ''}`}
+                style={colorStyle(pColor)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   props.onColorMenu('project', project.id, e.clientX, e.clientY);
@@ -182,7 +185,10 @@ export function Sidebar(props: Props) {
                 >
                   {project.collapsed ? '▸' : '▾'}
                 </button>
-                <span className="project-dot" />
+                <span
+                  className={`project-dot${fromPeacock ? ' peacock' : ''}`}
+                  title={fromPeacock ? 'Color from Peacock (.vscode/settings.json)' : undefined}
+                />
                 <EditableTitle
                   className="project-name"
                   value={project.name}

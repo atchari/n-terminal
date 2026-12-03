@@ -130,6 +130,7 @@ export const IpcChannel = {
   FsWatchDir: 'fs:watchDir',
   FsUnwatchDir: 'fs:unwatchDir',
   FsChanged: 'fs:changed',
+  PeacockColor: 'project:peacockColor',
   AppSetDirty: 'app:setDirty',
   ClipboardRead: 'clipboard:readText',
   ClipboardWrite: 'clipboard:writeText',

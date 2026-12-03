@@ -32,6 +32,9 @@ const api: NTermApi = {
     versions: () => ipcRenderer.invoke(IpcChannel.AppVersions),
     setDirtyCount: (count) => ipcRenderer.send(IpcChannel.AppSetDirty, count),
   },
+  project: {
+    peacockColor: (root) => ipcRenderer.invoke(IpcChannel.PeacockColor, root),
+  },
   fs: {
     listDir: (dir) => ipcRenderer.invoke(IpcChannel.FsListDir, dir),
     readFile: (path) => ipcRenderer.invoke(IpcChannel.FsReadFile, path),
