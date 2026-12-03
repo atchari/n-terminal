@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
 import type { RendererKind, VersionInfo } from '../shared/types';
 import { ColorPicker } from './components/ColorPicker';
 import { FileView } from './components/FileView';
@@ -29,6 +31,8 @@ export function App() {
   const refocus = useCallback(() => setFocusToken((n) => n + 1), []);
   const [picker, setPicker] = useState<{ kind: 'project' | 'tab'; id: string; x: number; y: number } | undefined>();
   const closePicker = useCallback(() => setPicker(undefined), []);
+  /** Width while the sidebar edge is being dragged (saved to settings on release). */
+  const [dragWidth, setDragWidth] = useState<number | undefined>();
 
   useEffect(() => {
     void load().then(() => {
@@ -154,12 +158,53 @@ export function App() {
   }
 
   const status = ws.activeTabId ? statuses[ws.activeTabId] : undefined;
+  const sidebarWidth = dragWidth ?? settings.sidebarWidth;
+  const clampWidth = (w: number): number => Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, w)));
   const activeTab = ws.tabs.find((t) => t.id === ws.activeTabId);
   const groupTabs = tabsOf(ws.tabs, ws.activeProjectId);
   const activeProject = ws.projects.find((p) => p.id === ws.activeProjectId);
 
   return (
-    <div className={`app${ws.sidebarVisible ? '' : ' sidebar-hidden'}`}>
+    <div
+      className={`app${ws.sidebarVisible ? '' : ' sidebar-hidden'}${dragWidth !== undefined ? ' resizing' : ''}`}
+      style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+    >
+      {ws.sidebarVisible && (
+        <div
+          className="sidebar-resizer"
+          style={{ left: sidebarWidth - 3 }}
+          title="Drag to resize · double-click to reset"
+          onPointerDown={(e) => {
+            if (e.button !== 0) {
+              return;
+            }
+            e.preventDefault();
+            // Listen on the window, not the thin handle: the pointer leaves it as soon as it moves.
+            let last = clampWidth(e.clientX);
+            setDragWidth(last);
+            const onMove = (ev: PointerEvent): void => {
+              last = clampWidth(ev.clientX);
+              setDragWidth(last);
+            };
+            const finish = (save: boolean): void => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('blur', onCancel);
+              if (save) {
+                updateSettings({ sidebarWidth: last });
+              }
+              setDragWidth(undefined);
+              refocus();
+            };
+            const onUp = (): void => finish(true);
+            const onCancel = (): void => finish(true);
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('blur', onCancel);
+          }}
+          onDoubleClick={() => updateSettings({ sidebarWidth: SIDEBAR_DEFAULT_WIDTH })}
+        />
+      )}
       {ws.sidebarVisible && (
         <Sidebar
           projects={ws.projects}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DirEntry } from '../../shared/types';
 import { watchDir } from '../lib/fs-watch';
+import { ContextMenu } from './ContextMenu';
 
 interface Props {
   root: string;
@@ -15,10 +16,11 @@ interface DirProps {
   toggle(path: string): void;
   activeKey: string | undefined;
   onOpenFile(path: string): void;
+  onMenu(entry: DirEntry, x: number, y: number): void;
 }
 
 /** One folder's entries. Loaded when shown and re-listed whenever the folder changes on disk. */
-function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile }: DirProps) {
+function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile, onMenu }: DirProps) {
   const [entries, setEntries] = useState<DirEntry[] | undefined>();
   const [error, setError] = useState<string | undefined>();
 
@@ -81,6 +83,11 @@ function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile }: Di
               style={indent}
               title={e.path}
               onClick={() => (e.kind === 'dir' ? toggle(e.path) : onOpenFile(e.path))}
+              onContextMenu={(ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                onMenu(e, ev.clientX, ev.clientY);
+              }}
             >
               <span className="tree-twisty">{e.kind === 'dir' ? (open ? '▾' : '▸') : ''}</span>
               <span className="tree-name">{e.name}</span>
@@ -93,6 +100,7 @@ function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile }: Di
                 toggle={toggle}
                 activeKey={activeKey}
                 onOpenFile={onOpenFile}
+                onMenu={onMenu}
               />
             )}
           </div>
@@ -102,9 +110,19 @@ function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile }: Di
   );
 }
 
+/** Path relative to the project root, with Windows separators (like VS Code's "Copy Relative Path"). */
+export function relativeTo(root: string, full: string): string {
+  const r = root.replace(/[\\/]+$/, '');
+  const rel = full.toLowerCase().startsWith(r.toLowerCase()) ? full.slice(r.length).replace(/^[\\/]+/, '') : full;
+  return rel.replace(/\//g, '\\');
+}
+
 /** Working tree of a project folder, shown in the sidebar under the project's terminals. */
 export function FileTree({ root, activeFilePath, onOpenFile }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [menu, setMenu] = useState<{ entry: DirEntry; x: number; y: number } | undefined>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const onMenu = useCallback((entry: DirEntry, x: number, y: number) => setMenu({ entry, x, y }), []);
   const toggle = useCallback((path: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -127,7 +145,26 @@ export function FileTree({ root, activeFilePath, onOpenFile }: Props) {
         toggle={toggle}
         activeKey={activeFilePath?.toLowerCase()}
         onOpenFile={onOpenFile}
+        onMenu={onMenu}
       />
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={closeMenu}
+          items={[
+            ...(menu.entry.kind === 'file' ? [{ label: 'Open', onSelect: () => onOpenFile(menu.entry.path) }] : []),
+            {
+              label: 'Copy relative path',
+              onSelect: () => void window.nterm.clipboard.writeText(relativeTo(root, menu.entry.path)),
+            },
+            {
+              label: 'Copy path',
+              onSelect: () => void window.nterm.clipboard.writeText(menu.entry.path),
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

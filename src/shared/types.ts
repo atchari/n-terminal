@@ -46,7 +46,13 @@ export interface AppSettings {
    * Mirrors VS Code's `terminal.integrated.windowsUseConptyDll` (default true).
    */
   useConptyDll: boolean;
+  /** Sidebar width in px (dragged by the user). */
+  sidebarWidth: number;
 }
+
+export const SIDEBAR_MIN_WIDTH = 160;
+export const SIDEBAR_MAX_WIDTH = 640;
+export const SIDEBAR_DEFAULT_WIDTH = 240;
 
 export interface AppConfig {
   version: 1;
@@ -96,6 +102,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lineHeight: 1,
   renderer: 'auto',
   useConptyDll: true,
+  sidebarWidth: 240,
 };
 
 export const DEFAULT_CONFIG: AppConfig = {

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { promises as fs, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { DEFAULT_CONFIG, DEFAULT_SETTINGS } from '../shared/types';
+import { DEFAULT_CONFIG, DEFAULT_SETTINGS, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
 import type { AppConfig, AppSettings, Project, RendererKind, ShellKind, TabState } from '../shared/types';
 
 const SHELLS: readonly ShellKind[] = ['pwsh', 'powershell', 'cmd', 'wsl'];
@@ -40,6 +40,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     lineHeight: pick(s['lineHeight'], isPositive, d.lineHeight),
     renderer: pick(s['renderer'], isRenderer, d.renderer),
     useConptyDll: pick(s['useConptyDll'], isBool, d.useConptyDll),
+    sidebarWidth: isPositive(s['sidebarWidth'])
+      ? Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, s['sidebarWidth'])))
+      : d.sidebarWidth,
   };
 }
 

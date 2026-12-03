@@ -236,7 +236,8 @@ Bump `version` and write a migration whenever the schema changes.
 - **Rename**: double-click the tab name or the project name (an empty name reverts to the automatic one).
 - **Open Claude here**: button/shortcut that opens a new tab in the project folder and runs `claude`.
 - **Tab title**: defaults to the cwd folder name; may update from OSC 0/2 unless the user has renamed it.
-- **Files**: the folder button on a project toggles its working tree (everything except `.git`, loaded per folder, auto-refreshes). Clicking a file opens it as a tab of that project. Ctrl+S saves (line endings and BOM are kept). If the file changes on disk and the tab has no unsaved edits, it reloads live; with unsaved edits a banner offers Reload / Keep mine, and saving over a disk change asks first. Closing a tab or the window with unsaved files asks first. Binary files and files over 5 MB are not opened.
+- **Files**: the folder button on a project toggles its working tree (everything except `.git`, loaded per folder, auto-refreshes). Clicking a file opens it as a tab of that project. Ctrl+S saves (line endings and BOM are kept). If the file changes on disk and the tab has no unsaved edits, it reloads live; with unsaved edits a banner offers Reload / Keep mine, and saving over a disk change asks first. Closing a tab or the window with unsaved files asks first. Binary files and files over 5 MB are not opened. Right-click a file or folder in the tree: Open, Copy relative path (relative to the project root, Windows separators), Copy path.
+- **Sidebar width**: drag the sidebar's right edge (160–640 px, saved in settings); double-click the edge to reset to 240 px.
 
 ### Keyboard shortcuts
 | Key | Action |
