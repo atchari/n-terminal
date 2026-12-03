@@ -86,6 +86,16 @@ function createWindow(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Launching n-terminal again (e.g. from the Start menu) brings the existing window forward.
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+      }
+      mainWindow.focus();
+    }
+  });
+
   void app.whenReady().then(() => {
     // No application menu: its hidden mnemonics/accelerators (Alt+V = View, Alt+F = File,
     // Ctrl+W = close, ...) would swallow keys that must reach the shell — e.g. Alt+V is
