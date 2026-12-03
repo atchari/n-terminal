@@ -163,6 +163,10 @@ export function App() {
             refocus();
           }}
           onToggleCollapsed={ws.toggleCollapsed}
+          onRenameProject={(id, name) => {
+            ws.renameProject(id, name);
+            refocus();
+          }}
           onRemoveProject={removeProject}
           onMoveProject={ws.moveProject}
           onNewTerminal={newTerminal}

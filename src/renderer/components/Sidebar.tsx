@@ -15,6 +15,7 @@ interface Props {
   onAddProject(): void;
   onSelectProject(id: string | null): void;
   onToggleCollapsed(id: string): void;
+  onRenameProject(id: string, name: string): void;
   onRemoveProject(id: string): void;
   onMoveProject(id: string, toIndex: number): void;
   onNewTerminal(projectId: string | null): void;
@@ -68,6 +69,7 @@ function relativeLocation(cwd: string, root: string | undefined): string {
 export function Sidebar(props: Props) {
   const { projects, tabs, activeTabId, activeProjectId } = props;
   const [editingTabId, setEditingTabId] = useState<string | undefined>();
+  const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
   const [dropTarget, setDropTarget] = useState<string | undefined>();
   // Files live in the tree and the tab bar; the sidebar lists terminals only.
   const terminalsOf = (projectId: string | null): Tab[] => tabsOf(tabs, projectId).filter((t) => t.kind !== 'file');
@@ -153,8 +155,8 @@ export function Sidebar(props: Props) {
                   e.preventDefault();
                   props.onColorMenu('project', project.id, e.clientX, e.clientY);
                 }}
-                title={project.path}
-                draggable
+                title={`${project.path}\nDouble-click to rename · right-click for color`}
+                draggable={editingProjectId !== project.id}
                 onDragStart={(e) => {
                   e.dataTransfer.setData(DRAG_TYPE, project.id);
                   e.dataTransfer.effectAllowed = 'move';
@@ -168,6 +170,7 @@ export function Sidebar(props: Props) {
                 onDragLeave={() => setDropTarget((t) => (t === project.id ? undefined : t))}
                 onDrop={(e) => onDrop(e, index)}
                 onClick={() => props.onSelectProject(project.id)}
+                onDoubleClick={() => setEditingProjectId(project.id)}
               >
                 <button
                   className="icon-btn chevron"
@@ -180,7 +183,16 @@ export function Sidebar(props: Props) {
                   {project.collapsed ? '▸' : '▾'}
                 </button>
                 <span className="project-dot" />
-                <span className="project-name">{project.name}</span>
+                <EditableTitle
+                  className="project-name"
+                  value={project.name}
+                  editing={editingProjectId === project.id}
+                  onCommit={(v) => {
+                    setEditingProjectId(undefined);
+                    props.onRenameProject(project.id, v);
+                  }}
+                  onCancel={() => setEditingProjectId(undefined)}
+                />
                 {project.collapsed && projectTabs.length > 0 && (
                   <span className="project-count">{projectTabs.length}</span>
                 )}

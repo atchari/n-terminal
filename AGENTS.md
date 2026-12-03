@@ -232,7 +232,7 @@ Bump `version` and write a migration whenever the schema changes.
 - **Add Project**: button → folder picker → create a project from the folder name.
 - **Pin**: dropped (owner decision, 2026-12-03). Project terminals are already saved, so pinning adds nothing.
 - **Color**: right-click a tab or project → color picker (8–10 preset colors plus custom hex). A tab's color shows as a thin strip on the left edge plus a background tint.
-- **Rename**: double-click the tab name.
+- **Rename**: double-click the tab name or the project name (an empty name reverts to the automatic one).
 - **Open Claude here**: button/shortcut that opens a new tab in the project folder and runs `claude`.
 - **Tab title**: defaults to the cwd folder name; may update from OSC 0/2 unless the user has renamed it.
 - **Files**: the folder button on a project toggles its working tree (everything except `.git`, loaded per folder, auto-refreshes). Clicking a file opens it as a tab of that project. Ctrl+S saves (line endings and BOM are kept). If the file changes on disk and the tab has no unsaved edits, it reloads live; with unsaved edits a banner offers Reload / Keep mine, and saving over a disk change asks first. Closing a tab or the window with unsaved files asks first. Binary files and files over 5 MB are not opened.

@@ -45,6 +45,8 @@ interface WorkspaceState {
   removeProject(id: string): void;
   moveProject(id: string, toIndex: number): void;
   toggleCollapsed(id: string): void;
+  /** An empty name reverts to the folder name. */
+  renameProject(id: string, name: string): void;
   selectProject(id: string | null): void;
 
   newTab(opts?: NewTabOptions): string;
@@ -207,6 +209,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const [moved] = projects.splice(from, 1);
     projects.splice(Math.max(0, Math.min(toIndex, projects.length)), 0, moved);
     set({ projects: projects.map((p, i) => ({ ...p, order: i })) });
+  },
+
+  renameProject(id, name) {
+    const trimmed = name.trim().slice(0, 200);
+    set({
+      projects: get().projects.map((p) => (p.id === id ? { ...p, name: trimmed || folderName(p.path) } : p)),
+    });
   },
 
   toggleCollapsed(id) {
