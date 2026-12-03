@@ -23,24 +23,34 @@ All xterm options are VS Code's values; nothing has been changed away from them.
 
 | # | Case | Result | Notes |
 |---|---|---|---|
-| T1 | Type `ที่บ้านทำตัวไม่ถูก` in Claude Code | ⏳ manual | |
-| T2 | `ทำงาน ดำน้ำ` + ← → | ⏳ manual | |
-| T3 | Backspace across `ที่` | ⏳ manual | |
-| T4 | Long Thai paragraph from Claude | ⏳ manual | Automated pre-check: a 300+ char Thai line from `Write-Host` wraps at the right edge (158 cols), no overlap |
+| T1 | Type `ที่บ้านทำตัวไม่ถูก` in Claude Code | ✅ Noom | Marks on their base consonants, no gaps ([screenshot](screenshots/phase0-t1-claude-input.png)) |
+| T2 | `ทำงาน ดำน้ำ` + ← → | ⏳ not reported | |
+| T3 | Backspace across `ที่` | ⏳ not reported | |
+| T4 | Long Thai paragraph from Claude | ✅ Noom | ~300-word reply wraps at the right edge, nothing overlaps ([screenshot](screenshots/phase0-t4-claude-paragraph.png)) |
 | T5 | `echo สวัสดีครับ ภาษาไทย` in pwsh | ✅ automated (WebGL + DOM) | Every mark sits on its base consonant; needs a side-by-side look vs Windows Terminal |
-| T6 | Resize with Thai on screen | ⏳ manual | |
-| T7 | Side-by-side with VS Code terminal | ⏳ manual | See observation below |
+| T6 | Resize with Thai on screen | ⏳ not reported | |
+| T7 | Side-by-side with VS Code terminal | ⏳ not reported | See observations below |
 
 Screenshots: [WebGL](screenshots/phase0-t5-webgl.png), [DOM](screenshots/phase0-t5-dom.png).
 
 Automated checks were done with the dev-only smoke mode (`$env:NTERM_SMOKE = "<png path>"; npm start`), which types a
 Thai `echo` into the shell, saves a screenshot and quits.
 
-### Observation to check in T7
+### Observations to check in T7
 
 `ำ` (U+0E33, width 1) is drawn squeezed into a single cell (looks a bit like `่า` compressed), in both WebGL and DOM
 renderers. That is what `rescaleOverlappingGlyphs: true` does to a glyph wider than one cell, and VS Code uses the same
 setting, so VS Code should look identical. If it does **not**, record it here before changing anything.
+
+In the T4 screenshot, narrow Thai glyphs such as `เ` leave visible space in their cell (e.g. `ทุกเ ช้า`). Consolas has
+no Thai, so Windows falls back to a proportional Thai font and each glyph is centred in a fixed-width cell. This is a
+look, not a width bug (cursor/wrapping are correct); VS Code with the same font should look the same. A Thai-capable
+monospace font in `fontFamily` would fix it once the settings UI exists.
+
+## Other checks
+
+- Claude Code image paste: **Alt+V** works ([screenshot](screenshots/phase0-image-paste.png)) after removing Electron's
+  default application menu, whose hidden `&View` mnemonic swallowed Alt+V. Text paste is Ctrl+Shift+V.
 
 ## How to debug on a real machine
 
