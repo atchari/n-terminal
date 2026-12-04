@@ -13,10 +13,14 @@ type Glyph =
   | { t: 'git' }
   | { t: 'lock' }
   | { t: 'image' }
-  | { t: 'docker' }
+  | { t: 'docker'; color: string }
+  | { t: 'compose' }
   | { t: 'gear'; color: string }
   | { t: 'table' }
-  | { t: 'archive' }
+  | { t: 'office'; color: string; letter: string }
+  | { t: 'pdf' }
+  | { t: 'zip' }
+  | { t: 'markdown' }
   | { t: 'claude' }
   | { t: 'info' };
 
@@ -27,8 +31,8 @@ const BY_NAME: Record<string, Glyph> = {
   'pnpm-lock.yaml': { t: 'lock' },
   'bun.lockb': { t: 'lock' },
   'tsconfig.json': { t: 'badge', bg: '#3178c6', fg: '#ffffff', text: 'TS', size: 7 },
-  dockerfile: { t: 'docker' },
-  '.dockerignore': { t: 'docker' },
+  dockerfile: { t: 'docker', color: '#2496ed' },
+  '.dockerignore': { t: 'docker', color: '#6c7a89' },
   '.gitignore': { t: 'git' },
   '.gitattributes': { t: 'git' },
   '.gitmodules': { t: 'git' },
@@ -53,8 +57,9 @@ const BY_EXT: Record<string, Glyph> = {
   jsx: { t: 'badge', bg: '#f1e05a', fg: '#1e1e1e', text: 'JX', size: 7 },
   json: { t: 'text', color: '#cbcb41', text: '{}', size: 10 },
   jsonc: { t: 'text', color: '#cbcb41', text: '{}', size: 10 },
-  md: { t: 'text', color: '#519aba', text: 'M↓', size: 7.5 },
-  mdx: { t: 'text', color: '#519aba', text: 'M↓', size: 7.5 },
+  md: { t: 'markdown' },
+  markdown: { t: 'markdown' },
+  mdx: { t: 'markdown' },
   yml: { t: 'text', color: '#a074c4', text: 'Y', size: 11 },
   yaml: { t: 'text', color: '#a074c4', text: 'Y', size: 11 },
   toml: { t: 'gear', color: '#9c4221' },
@@ -95,14 +100,34 @@ const BY_EXT: Record<string, Glyph> = {
   cmd: { t: 'text', color: '#c1f12e', text: '>_', size: 8.5 },
   csv: { t: 'table' },
   tsv: { t: 'table' },
-  xlsx: { t: 'table' },
-  xls: { t: 'table' },
-  pdf: { t: 'badge', bg: '#d93025', fg: '#ffffff', text: 'PDF', size: 5.5 },
-  zip: { t: 'archive' },
-  gz: { t: 'archive' },
-  tgz: { t: 'archive' },
-  '7z': { t: 'archive' },
-  rar: { t: 'archive' },
+  // Office: page + colored letter tile, like the Office app icons
+  doc: { t: 'office', color: '#2b579a', letter: 'W' },
+  docx: { t: 'office', color: '#2b579a', letter: 'W' },
+  docm: { t: 'office', color: '#2b579a', letter: 'W' },
+  dotx: { t: 'office', color: '#2b579a', letter: 'W' },
+  rtf: { t: 'office', color: '#2b579a', letter: 'W' },
+  odt: { t: 'office', color: '#2b579a', letter: 'W' },
+  xls: { t: 'office', color: '#217346', letter: 'X' },
+  xlsx: { t: 'office', color: '#217346', letter: 'X' },
+  xlsm: { t: 'office', color: '#217346', letter: 'X' },
+  xlsb: { t: 'office', color: '#217346', letter: 'X' },
+  xltx: { t: 'office', color: '#217346', letter: 'X' },
+  ods: { t: 'office', color: '#217346', letter: 'X' },
+  ppt: { t: 'office', color: '#d24726', letter: 'P' },
+  pptx: { t: 'office', color: '#d24726', letter: 'P' },
+  pptm: { t: 'office', color: '#d24726', letter: 'P' },
+  ppsx: { t: 'office', color: '#d24726', letter: 'P' },
+  potx: { t: 'office', color: '#d24726', letter: 'P' },
+  odp: { t: 'office', color: '#d24726', letter: 'P' },
+  pdf: { t: 'pdf' },
+  zip: { t: 'zip' },
+  gz: { t: 'zip' },
+  tgz: { t: 'zip' },
+  tar: { t: 'zip' },
+  bz2: { t: 'zip' },
+  xz: { t: 'zip' },
+  '7z': { t: 'zip' },
+  rar: { t: 'zip' },
   lock: { t: 'lock' },
   log: { t: 'doc', color: '#7f8c8d' },
   txt: { t: 'doc', color: '#9da5b4' },
@@ -119,8 +144,11 @@ function glyphFor(name: string): Glyph {
   if (lower === '.env' || lower.startsWith('.env.') || lower.endsWith('.env')) {
     return { t: 'key' };
   }
-  if (lower.startsWith('docker-compose') || lower.startsWith('compose.y') || lower.endsWith('.dockerfile')) {
-    return { t: 'docker' };
+  if (lower.startsWith('docker-compose') || lower.startsWith('compose.y') || lower.startsWith('compose.override.')) {
+    return { t: 'compose' };
+  }
+  if (lower.startsWith('dockerfile') || lower.endsWith('.dockerfile')) {
+    return { t: 'docker', color: '#2496ed' };
   }
   if (lower.startsWith('.git')) {
     return { t: 'git' };
@@ -190,9 +218,61 @@ function renderGlyph(g: Glyph): ReactElement {
           <circle cx="10.6" cy="6" r="1" fill="#a074c4" stroke="none" />
         </g>
       );
+    case 'office':
+      return (
+        <>
+          <path d="M5.5 1.5h6l3 3v10h-9z" fill="#ffffff14" stroke="#c5c5c5" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M11.5 1.5v3h3" fill="none" stroke="#c5c5c5" strokeWidth="1" strokeLinejoin="round" />
+          <rect x="0.8" y="4" width="9" height="8.5" rx="1.6" fill={g.color} />
+          <text x="5.3" y="8.5" textAnchor="middle" dominantBaseline="middle" fontSize="7" fontWeight="700" fill="#ffffff">
+            {g.letter}
+          </text>
+        </>
+      );
+    case 'pdf':
+      return (
+        <>
+          <path d="M2.5 1.5h7.5l3.5 3.5v9.5h-11z" fill="#d93025" />
+          <path d="M10 1.5v3.5h3.5" fill="#f28b82" />
+          <text x="8" y="10.6" textAnchor="middle" dominantBaseline="middle" fontSize="4.6" fontWeight="800" fill="#ffffff">
+            PDF
+          </text>
+        </>
+      );
+    case 'zip':
+      return (
+        <>
+          <path d="M2.5 1.5h11v13h-11z" fill="#b0885022" stroke="#b08850" strokeWidth="1" strokeLinejoin="round" />
+          <g fill="#d4a75a">
+            <rect x="6.5" y="1.5" width="1.5" height="1.3" />
+            <rect x="8" y="2.8" width="1.5" height="1.3" />
+            <rect x="6.5" y="4.1" width="1.5" height="1.3" />
+            <rect x="8" y="5.4" width="1.5" height="1.3" />
+            <rect x="6.5" y="6.7" width="1.5" height="1.3" />
+          </g>
+          <rect x="6.3" y="8.6" width="3.4" height="3.4" rx="0.6" fill="none" stroke="#d4a75a" strokeWidth="1.1" />
+        </>
+      );
+    case 'markdown':
+      return (
+        <g fill="none" stroke="#519aba" strokeWidth="1.15" strokeLinejoin="round" strokeLinecap="round">
+          <rect x="1" y="3.5" width="14" height="9" rx="1.5" />
+          <path d="M3.4 10.2V5.8l1.8 2 1.8-2v4.4" />
+          <path d="M11.3 5.8v4.2M9.6 8.4l1.7 1.8 1.7-1.8" />
+        </g>
+      );
+    case 'compose':
+      return (
+        <g strokeLinejoin="round">
+          <rect x="2" y="9.5" width="12" height="4" rx="1" fill="#2496ed" />
+          <rect x="3.2" y="5.6" width="9.6" height="3.4" rx="1" fill="#2496ed" fillOpacity="0.75" />
+          <rect x="4.4" y="2.2" width="7.2" height="2.9" rx="1" fill="#2496ed" fillOpacity="0.5" />
+          <path d="M4 11.5h8M5 7.3h6" stroke="#0b3a5c" strokeWidth="0.9" />
+        </g>
+      );
     case 'docker':
       return (
-        <g fill="#2496ed">
+        <g fill={g.color}>
           <rect x="2.5" y="7" width="2.6" height="2.3" />
           <rect x="5.4" y="7" width="2.6" height="2.3" />
           <rect x="8.3" y="7" width="2.6" height="2.3" />
@@ -212,13 +292,6 @@ function renderGlyph(g: Glyph): ReactElement {
         <g fill="none" stroke="#3c9a5f" strokeWidth="1.1">
           <rect x="2" y="2.5" width="12" height="11" rx="1.2" fill="#3c9a5f22" />
           <path d="M2 6.2h12M2 9.8h12M6.3 2.5v11" />
-        </g>
-      );
-    case 'archive':
-      return (
-        <g fill="none" stroke="#b08850" strokeWidth="1.1">
-          <rect x="2.5" y="2.5" width="11" height="11" rx="1.2" />
-          <path d="M8 2.5v2M8 5.5v1.4M8 8v1.4" strokeWidth="1.6" />
         </g>
       );
     case 'claude':
