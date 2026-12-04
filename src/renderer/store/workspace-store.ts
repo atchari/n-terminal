@@ -11,6 +11,8 @@ export interface Tab extends TabState {
   started: boolean;
   /** File tabs: the editor has unsaved changes. */
   dirty: boolean;
+  /** Diff tabs: what to compare (repo-relative path; staged = HEAD->index, else index->working tree). */
+  diff?: { relPath: string; staged: boolean };
 }
 
 export const isFileTab = (t: Tab): boolean => t.kind === 'file';
@@ -64,6 +66,9 @@ interface WorkspaceState {
   openFile(projectId: string | null, path: string): string;
   setDirty(id: string, dirty: boolean): void;
   toggleFiles(projectId: string): void;
+  toggleGit(projectId: string): void;
+  /** Open (or focus) the diff of one changed file. */
+  openDiff(projectId: string | null, repoRoot: string, relPath: string, staged: boolean): string;
   setPeacock(colors: Record<string, string>): void;
   /** undefined = no color (a tab then shows its project's color). */
   setProjectColor(id: string, color: string | undefined): void;
@@ -143,7 +148,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   toPersisted() {
     const { projects, tabs, activeTabId } = get();
-    const kept = tabs.filter((t) => t.projectId !== null || t.pinned);
+    // Diff tabs are cheap to reopen and their content is transient: never saved.
+    const kept = tabs.filter((t) => t.kind !== 'diff' && (t.projectId !== null || t.pinned));
     return {
       projects: projects.map((p, i) => ({ ...p, order: i })),
       tabs: kept.map((t) => {
@@ -388,6 +394,56 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (tab && tab.dirty !== dirty) {
       set({ tabs: patch(get().tabs, id, (t) => ({ ...t, dirty })) });
     }
+  },
+
+  toggleGit(projectId) {
+    set({
+      projects: get().projects.map((p) => {
+        if (p.id !== projectId) {
+          return p;
+        }
+        const next = { ...p, collapsed: false };
+        if (p.gitOpen) {
+          delete next.gitOpen;
+        } else {
+          next.gitOpen = true;
+        }
+        return next;
+      }),
+    });
+  },
+
+  openDiff(projectId, repoRoot, relPath, staged) {
+    const existing = get().tabs.find(
+      (t) => t.kind === 'diff' && t.diff?.relPath === relPath && t.diff.staged === staged && t.projectId === projectId,
+    );
+    if (existing) {
+      get().activate(existing.id);
+      return existing.id;
+    }
+    const { tabs, defaultShell } = get();
+    const group = tabsOf(tabs, projectId);
+    const filePath = `${repoRoot.replace(/[\\/]+$/, '')}\\${relPath.replace(/\//g, '\\')}`;
+    const title = `${basename(filePath)} (${staged ? 'Index' : 'Working Tree'})`;
+    const tab: Tab = {
+      id: crypto.randomUUID(),
+      kind: 'diff',
+      filePath,
+      diff: { relPath, staged },
+      projectId,
+      title,
+      renamed: false,
+      autoTitle: title,
+      cwd: dirname(filePath),
+      shell: defaultShell,
+      pinned: false,
+      order: group.length > 0 ? Math.max(...group.map((t) => t.order)) + 1 : 0,
+      started: false,
+      dirty: false,
+    };
+    set({ tabs: [...tabs, tab] });
+    get().activate(tab.id);
+    return tab.id;
   },
 
   toggleFiles(projectId) {

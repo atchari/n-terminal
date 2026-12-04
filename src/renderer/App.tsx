@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
 import type { RendererKind, VersionInfo } from '../shared/types';
 import { ColorPicker } from './components/ColorPicker';
+import { DiffView } from './components/DiffView';
 import { FileView } from './components/FileView';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
@@ -234,6 +235,11 @@ export function App() {
           onRenameTab={ws.rename}
           onColorMenu={(kind, id, x, y) => setPicker({ kind, id, x, y })}
           onToggleFiles={ws.toggleFiles}
+          onToggleGit={ws.toggleGit}
+          onOpenDiff={(projectId, root, rel, staged) => {
+            ws.openDiff(projectId, root, rel, staged);
+            refocus();
+          }}
           onOpenFile={(projectId, path) => {
             ws.openFile(projectId, path);
             refocus();
@@ -271,7 +277,24 @@ export function App() {
               />
             ))}
           {ws.tabs
-            .filter((tab) => tab.started && tab.kind !== 'file')
+            .filter((tab) => tab.started && tab.kind === 'diff' && tab.diff && tab.filePath)
+            .map((tab) => {
+              const project = ws.projects.find((p) => p.id === tab.projectId);
+              return project && tab.diff ? (
+                <DiffView
+                  key={tab.id}
+                  projectDir={project.path}
+                  filePath={tab.filePath ?? ''}
+                  relPath={tab.diff.relPath}
+                  staged={tab.diff.staged}
+                  settings={settings}
+                  visible={tab.id === ws.activeTabId}
+                  focusToken={focusToken}
+                />
+              ) : null;
+            })}
+          {ws.tabs
+            .filter((tab) => tab.started && tab.kind !== 'file' && tab.kind !== 'diff')
             .map((tab) => {
               const project = ws.projects.find((p) => p.id === tab.projectId);
               return (
@@ -367,13 +390,13 @@ export function App() {
         );
       })()}
       <footer className="status-bar">
-        {activeTab?.kind === 'file' && (
+        {(activeTab?.kind === 'file' || activeTab?.kind === 'diff') && (
           <span className="status-file" title={activeTab.filePath}>
             {activeTab.filePath}
             {activeTab.dirty ? ' ● unsaved — Ctrl+S to save' : ''}
           </span>
         )}
-        {activeTab?.kind !== 'file' && (
+        {activeTab?.kind !== 'file' && activeTab?.kind !== 'diff' && (
           <>
             <span title="Renderer actually in use">
               renderer: <b>{status?.renderer ?? '…'}</b>

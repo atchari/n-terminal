@@ -1,10 +1,23 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { IpcChannel } from '../shared/types';
 import { MAX_EDIT_BYTES } from '../shared/types';
 import type { PtyCreateOptions, ShellKind, VersionInfo } from '../shared/types';
 import { getWindowsBuildNumber, PtyManager } from './pty-manager';
 import { assertInProject, DirWatchers, listDir, readTextFile, writeTextFile } from './fs-service';
+import {
+  assertRepoPaths,
+  gitCommit,
+  gitDiff,
+  gitFetch,
+  gitPull,
+  gitPush,
+  gitStage,
+  gitStageAll,
+  gitStatus,
+  gitUnstage,
+  repoRoot,
+} from './git-service';
 import { readPeacockColor } from './peacock';
 import { runSmoke, SMOKE_PATH } from './smoke';
 import { loadConfig, saveConfig } from './store';
@@ -132,6 +145,43 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServ
 
   // ---- Files (always limited to the sidebar's project folders) ----
   const watchers = new DirWatchers((dir, name) => send(IpcChannel.FsChanged, dir, name));
+  ipcMain.handle(IpcChannel.ShellReveal, (_e, path: unknown) => {
+    shell.showItemInFolder(assertInProject(path));
+  });
+
+  // ---- Git: the renderer names a project folder; main finds its repository ----
+  const requireRepo = async (dir: unknown): Promise<string> => {
+    const root = await repoRoot(assertInProject(dir));
+    if (!root) {
+      throw new Error('Not a git repository');
+    }
+    return root;
+  };
+  ipcMain.handle(IpcChannel.GitStatus, (_e, dir: unknown) => gitStatus(assertInProject(dir)));
+  ipcMain.handle(IpcChannel.GitStage, async (_e, dir: unknown, paths: unknown) => {
+    const root = await requireRepo(dir);
+    return gitStage(root, assertRepoPaths(root, paths));
+  });
+  ipcMain.handle(IpcChannel.GitStageAll, async (_e, dir: unknown) => gitStageAll(await requireRepo(dir)));
+  ipcMain.handle(IpcChannel.GitUnstage, async (_e, dir: unknown, paths: unknown) => {
+    const root = await requireRepo(dir);
+    return gitUnstage(root, paths === 'all' ? 'all' : assertRepoPaths(root, paths));
+  });
+  ipcMain.handle(IpcChannel.GitCommit, async (_e, dir: unknown, message: unknown) => {
+    if (typeof message !== 'string' || !message.trim() || message.length > 100_000) {
+      throw new Error('Commit message is required');
+    }
+    return gitCommit(await requireRepo(dir), message);
+  });
+  ipcMain.handle(IpcChannel.GitFetch, async (_e, dir: unknown) => gitFetch(await requireRepo(dir)));
+  ipcMain.handle(IpcChannel.GitPull, async (_e, dir: unknown) => gitPull(await requireRepo(dir)));
+  ipcMain.handle(IpcChannel.GitPush, async (_e, dir: unknown) => gitPush(await requireRepo(dir)));
+  ipcMain.handle(IpcChannel.GitDiff, async (_e, dir: unknown, path: unknown, staged: unknown) => {
+    const root = await requireRepo(dir);
+    const [rel] = assertRepoPaths(root, [path]);
+    return gitDiff(root, rel, staged === true);
+  });
+
   ipcMain.handle(IpcChannel.PeacockColor, (_e, root: unknown) => readPeacockColor(assertInProject(root)));
   ipcMain.handle(IpcChannel.FsListDir, (_e, dir: unknown) => listDir(assertInProject(dir)));
   ipcMain.handle(IpcChannel.FsReadFile, (_e, path: unknown) => readTextFile(assertInProject(path)));

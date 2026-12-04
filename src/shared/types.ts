@@ -11,10 +11,13 @@ export interface Project {
   collapsed: boolean;
   /** Whether the file tree is shown under the project in the sidebar. */
   filesOpen?: boolean;
+  /** Whether the Source Control (git) section is shown under the project. */
+  gitOpen?: boolean;
   order: number;
 }
 
-export type TabKind = 'terminal' | 'file';
+/** 'diff' tabs are never saved. */
+export type TabKind = 'terminal' | 'file' | 'diff';
 
 export interface TabState {
   id: string;
@@ -138,6 +141,16 @@ export const IpcChannel = {
   FsUnwatchDir: 'fs:unwatchDir',
   FsChanged: 'fs:changed',
   PeacockColor: 'project:peacockColor',
+  ShellReveal: 'shell:reveal',
+  GitStatus: 'git:status',
+  GitStage: 'git:stage',
+  GitStageAll: 'git:stageAll',
+  GitUnstage: 'git:unstage',
+  GitCommit: 'git:commit',
+  GitFetch: 'git:fetch',
+  GitPull: 'git:pull',
+  GitPush: 'git:push',
+  GitDiff: 'git:diff',
   AppSetDirty: 'app:setDirty',
   ClipboardRead: 'clipboard:readText',
   ClipboardWrite: 'clipboard:writeText',
@@ -156,3 +169,35 @@ export type ReadFileResult =
 
 /** Files larger than this are not opened in the editor. */
 export const MAX_EDIT_BYTES = 5 * 1024 * 1024;
+
+export interface GitFileChange {
+  /** Repo-relative, forward slashes (as git prints it). */
+  path: string;
+  /** For renames: the old path. */
+  origPath?: string;
+  /** Index (staged) status letter, '.' = unchanged. */
+  index: string;
+  /** Working-tree status letter, '.' = unchanged, '?' = untracked. */
+  worktree: string;
+  untracked: boolean;
+  conflicted: boolean;
+}
+
+export interface GitStatus {
+  /** Absolute repository root. */
+  root: string;
+  /** null = detached HEAD. */
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  files: GitFileChange[];
+}
+
+export interface GitResult {
+  ok: boolean;
+  /** git's output (shown to the user on failure). */
+  output: string;
+}
+
+export type GitDiff = { kind: 'text'; original: string; modified: string } | { kind: 'binary' } | { kind: 'tooLarge' };

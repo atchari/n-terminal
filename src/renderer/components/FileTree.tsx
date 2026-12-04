@@ -162,6 +162,10 @@ export function FileTree({ root, activeFilePath, onOpenFile }: Props) {
               label: 'Copy path',
               onSelect: () => void window.nterm.clipboard.writeText(menu.entry.path),
             },
+            {
+              label: 'Reveal in File Explorer',
+              onSelect: () => void window.nterm.shell.reveal(menu.entry.path).catch(() => undefined),
+            },
           ]}
         />
       )}

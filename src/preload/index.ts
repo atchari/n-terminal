@@ -32,6 +32,20 @@ const api: NTermApi = {
     versions: () => ipcRenderer.invoke(IpcChannel.AppVersions),
     setDirtyCount: (count) => ipcRenderer.send(IpcChannel.AppSetDirty, count),
   },
+  shell: {
+    reveal: (path) => ipcRenderer.invoke(IpcChannel.ShellReveal, path),
+  },
+  git: {
+    status: (dir) => ipcRenderer.invoke(IpcChannel.GitStatus, dir),
+    stage: (dir, paths) => ipcRenderer.invoke(IpcChannel.GitStage, dir, paths),
+    stageAll: (dir) => ipcRenderer.invoke(IpcChannel.GitStageAll, dir),
+    unstage: (dir, paths) => ipcRenderer.invoke(IpcChannel.GitUnstage, dir, paths),
+    commit: (dir, message) => ipcRenderer.invoke(IpcChannel.GitCommit, dir, message),
+    fetch: (dir) => ipcRenderer.invoke(IpcChannel.GitFetch, dir),
+    pull: (dir) => ipcRenderer.invoke(IpcChannel.GitPull, dir),
+    push: (dir) => ipcRenderer.invoke(IpcChannel.GitPush, dir),
+    diff: (dir, path, staged) => ipcRenderer.invoke(IpcChannel.GitDiff, dir, path, staged),
+  },
   project: {
     peacockColor: (root) => ipcRenderer.invoke(IpcChannel.PeacockColor, root),
   },

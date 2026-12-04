@@ -1,4 +1,14 @@
-import type { AppConfig, DirEntry, PtyCreateOptions, PtyCreateResult, ReadFileResult, VersionInfo } from './types';
+import type {
+  AppConfig,
+  DirEntry,
+  GitDiff,
+  GitResult,
+  GitStatus,
+  PtyCreateOptions,
+  PtyCreateResult,
+  ReadFileResult,
+  VersionInfo,
+} from './types';
 
 export type Unsubscribe = () => void;
 
@@ -29,6 +39,26 @@ export interface NTermApi {
   project: {
     /** VS Code Peacock color from <root>/.vscode/settings.json (read-only), or null. */
     peacockColor(root: string): Promise<string | null>;
+  };
+  shell: {
+    /** Open File Explorer with the item selected. */
+    reveal(path: string): Promise<void>;
+  };
+  /**
+   * Git for a project. `projectDir` must be a project folder in the sidebar; main finds the
+   * repository that contains it. File paths are repo-relative.
+   */
+  git: {
+    /** null = the project is not inside a git repository. */
+    status(projectDir: string): Promise<GitStatus | null>;
+    stage(projectDir: string, paths: string[]): Promise<GitResult>;
+    stageAll(projectDir: string): Promise<GitResult>;
+    unstage(projectDir: string, paths: string[] | 'all'): Promise<GitResult>;
+    commit(projectDir: string, message: string): Promise<GitResult>;
+    fetch(projectDir: string): Promise<GitResult>;
+    pull(projectDir: string): Promise<GitResult>;
+    push(projectDir: string): Promise<GitResult>;
+    diff(projectDir: string, path: string, staged: boolean): Promise<GitDiff>;
   };
   /** File access, limited by main to the sidebar's project folders. */
   fs: {

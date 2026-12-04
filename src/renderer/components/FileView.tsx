@@ -7,6 +7,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import type { AppSettings } from '../../shared/types';
 import { basename, dirname, watchDir } from '../lib/fs-watch';
 import { languageFor } from '../lib/editor-languages';
+import { editorTheme } from '../lib/editor-theme';
 
 interface Props {
   path: string;
@@ -57,16 +58,6 @@ function minimalChange(oldText: string, newText: string): { from: number; to: nu
   return { from: start, to: endOld, insert: newText.slice(start, endNew) };
 }
 
-const editorTheme = EditorView.theme(
-  {
-    '&': { height: '100%', backgroundColor: '#181818' },
-    '.cm-scroller': { fontFamily: 'var(--editor-font)', fontSize: 'var(--editor-font-size)', lineHeight: '1.5' },
-    '.cm-gutters': { backgroundColor: '#181818', borderRight: '1px solid #2b2b2b' },
-    '.cm-activeLine': { backgroundColor: '#ffffff08' },
-    '.cm-activeLineGutter': { backgroundColor: '#ffffff08' },
-  },
-  { dark: true },
-);
 
 /** One editor per open file. Hidden with CSS when the tab isn't active (keeps undo history). */
 export function FileView({ path, settings, visible, focusToken, onDirty }: Props) {

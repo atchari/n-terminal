@@ -891,3 +891,264 @@ body,
 .fading-scrollbar::-webkit-scrollbar-thumb:active {
   border-right-color: rgba(190, 190, 190, 0.8);
 }
+
+/* ---- Source control (git) ---- */
+.git-panel {
+  padding: 4px 8px 8px 22px;
+  border-bottom: 1px solid #ffffff0d;
+}
+
+.git-note {
+  color: var(--muted);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+.git-panel.git-note {
+  padding-left: 26px;
+}
+
+.git-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.git-bar .spacer {
+  flex: 1;
+}
+
+.git-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-sync {
+  color: #3794ff;
+  white-space: nowrap;
+}
+
+.git-btn {
+  background: #2b2b2b;
+  color: var(--fg);
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.git-btn:hover:not(:disabled) {
+  background: #3a3a3a;
+}
+
+.git-btn:disabled,
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.git-message {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  resize: vertical;
+  min-height: 34px;
+  background: #1e1e1e;
+  color: var(--fg);
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  padding: 4px 6px;
+  font: inherit;
+}
+
+.git-message:focus {
+  outline: none;
+  border-color: #0078d4;
+}
+
+.git-commit {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px;
+  background: #0e639c;
+  color: #ffffff;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.git-commit:hover:not(:disabled) {
+  background: #1177bb;
+}
+
+.git-commit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.git-error {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 6px;
+  background: #5a1d1d;
+  color: #f3b1b1;
+  border-radius: 3px;
+}
+
+.git-error pre {
+  flex: 1;
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 11px Consolas, monospace;
+}
+
+.git-notice {
+  margin-top: 6px;
+  color: #73c991;
+}
+
+.git-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin-top: 6px;
+  color: #bbbbbb;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.git-section span:first-child {
+  flex: 1;
+}
+
+.git-count {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #ffffff1a;
+  text-align: center;
+  font-weight: normal;
+}
+
+.git-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 2px 0 10px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.git-file:hover {
+  background: #2a2d2e;
+}
+
+.git-file-name {
+  color: #d4d4d4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+
+.git-file-name.deleted {
+  text-decoration: line-through;
+  color: #a0a0a0;
+}
+
+.git-file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.git-file-actions {
+  display: none;
+  gap: 1px;
+}
+
+.git-file:hover .git-file-actions {
+  display: inline-flex;
+}
+
+.git-letter {
+  width: 14px;
+  text-align: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.git-m {
+  color: #e2c08d;
+}
+
+.git-a {
+  color: #73c991;
+}
+
+.git-d {
+  color: #c74e39;
+}
+
+.git-r {
+  color: #73c991;
+}
+
+.git-conflict {
+  color: #e4676b;
+}
+
+/* ---- Diff view ---- */
+.diff-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.diff-path {
+  flex: 1;
+  text-align: center;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.diff-editor .cm-mergeView {
+  min-height: 100%;
+}

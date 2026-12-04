@@ -12,6 +12,7 @@ A Windows terminal app built for working with Claude Code. It must render **Thai
 2. Tabs and projects can be colored; tabs can be renamed.
 3. Tabs are grouped by project folder in a left-hand sidebar.
 4. Projects, their terminals, and colors persist across restarts.
+6. Each project has a Source Control section (git): branch, ahead/behind, staged/unstaged changes, stage/unstage, commit, fetch/pull/push, and a side-by-side diff per file. (Owner decision, 2026-12-04.)
 5. Each project can show its working tree in the sidebar, and files open in the tab bar next to the terminals for quick edits (e.g. `.env`). Open files follow changes made on disk (e.g. by Claude) live. (Owner decision, 2026-12-03.)
 
 ## Non-goals (for now)
@@ -19,7 +20,8 @@ A Windows terminal app built for working with Claude Code. It must render **Thai
 - No SSH client, split panes, plugin system, or theme marketplace
 - No macOS/Linux support (Windows 10/11 only, but don't write code that blocks porting later)
 - No AI features inside the terminal
-- The file editor is for quick edits only: no IntelliSense/LSP, git UI, or multi-root search
+- The file editor is for quick edits only: no IntelliSense/LSP or multi-root search
+- Git is the everyday loop only (status, stage, commit, fetch/pull/push, diff): no branch management, history, stash, merge-conflict editor, or discard
 
 ---
 
@@ -34,7 +36,8 @@ A Windows terminal app built for working with Claude Code. It must render **Thai
 | xterm addons | `@xterm/addon-unicode11`, `@xterm/addon-webgl`, `@xterm/addon-fit`, `@xterm/addon-web-links`, `@xterm/addon-search` | The first two are the ones VS Code uses for text rendering |
 | PTY | `node-pty` (ConPTY) | **Same version as VS Code**. Runs in the main process only |
 | Persistence | JSON file in `app.getPath('userData')` | Atomic write: write a temp file, then rename |
-| Editor | CodeMirror 6 (`codemirror` + `@codemirror/*` language packs, one-dark theme) | Approved by the owner 2026-12-03 for file tabs |
+| Editor | CodeMirror 6 (`codemirror` + `@codemirror/*` language packs, one-dark theme, `@codemirror/merge` for diffs) | Approved by the owner 2026-12-03 (files) and 2026-12-04 (diffs) |
+| Git | The `git` CLI via `execFile` (no git library) | Must be installed on the machine |
 | Packaging | electron-builder → NSIS installer | |
 
 If `node-pty` fails to build: use `@electron/rebuild` and check that VS Build Tools (C++ workload) is installed. **Do not** swap the PTY library without asking the user first.
@@ -52,6 +55,7 @@ src/
     ipc.ts              # ipcMain handlers
     fs-service.ts       # list/read/write files + folder watchers, limited to project folders
     shell-integration.ts # prompt hook that reports the cwd (OSC 9;9)
+    git-service.ts      # git status/stage/commit/fetch/pull/push/diff via the git CLI
   preload/
     index.ts            # contextBridge: expose a typed API only
   renderer/
@@ -62,6 +66,8 @@ src/
       TerminalView.tsx  # one xterm instance per tab
       FileView.tsx      # one CodeMirror editor per open file
       FileTree.tsx      # working tree in the sidebar
+      GitPanel.tsx      # source control section per project
+      DiffView.tsx      # side-by-side diff tab (@codemirror/merge)
       ColorPicker.tsx
     store/              # Zustand stores
     lib/xterm-setup.ts  # central xterm config (font, unicode, addons)
@@ -74,6 +80,7 @@ src/
 - The renderer talks to the PTY only through the API exposed by the preload script
 - Validate every IPC payload in main (sessionId must exist, cwd must be a real directory)
 - File IPC (`fs.*`) only touches paths inside a project folder that is in the sidebar (`assertInProject`)
+- Git IPC takes a project folder (checked with `assertInProject`); main finds the repository itself. File paths must be repo-relative, inside the repo, not start with `-`, and are always passed after `--`. Git runs with `execFile` (never a shell) and `GIT_TERMINAL_PROMPT=0`.
 
 ### IPC contract
 ```ts
@@ -237,6 +244,8 @@ Bump `version` and write a migration whenever the schema changes.
 - **Open Claude here**: button/shortcut that opens a new tab in the project folder and runs `claude`.
 - **Tab title**: defaults to the cwd folder name; may update from OSC 0/2 unless the user has renamed it.
 - **Files**: the folder button on a project toggles its working tree (everything except `.git`, loaded per folder, auto-refreshes). Clicking a file opens it as a tab of that project. Ctrl+S saves (line endings and BOM are kept). If the file changes on disk and the tab has no unsaved edits, it reloads live; with unsaved edits a banner offers Reload / Keep mine, and saving over a disk change asks first. Closing a tab or the window with unsaved files asks first. Binary files and files over 5 MB are not opened. Right-click a file or folder in the tree: Open, Copy relative path (relative to the project root, Windows separators), Copy path.
+- **Source control**: the branch button on a project toggles its git section. Status refreshes every 4 s while the window has focus, on focus, and after every action (`--no-optional-locks`, commands queued per repo). Commit with nothing staged asks to stage all (like VS Code). Push without an upstream publishes the branch to `origin`. Clicking a changed file opens a read-only side-by-side diff tab (HEAD→index for staged, index→working tree for changes; working-tree diffs update live). Right-click a changed file: Open changes, Open file, Stage/Unstage, Reveal in File Explorer, Copy relative path.
+- **Reveal in File Explorer**: in the right-click menu of the file tree and of changed files.
 - **Sidebar width**: drag the sidebar's right edge (160–640 px, saved in settings); double-click the edge to reset to 240 px.
 
 ### Keyboard shortcuts

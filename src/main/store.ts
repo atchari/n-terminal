@@ -63,6 +63,9 @@ function sanitizeProject(raw: unknown, index: number): Project | undefined {
   if (raw['filesOpen'] === true) {
     p.filesOpen = true;
   }
+  if (raw['gitOpen'] === true) {
+    p.gitOpen = true;
+  }
   return p;
 }
 

@@ -7,6 +7,7 @@ import { effectiveColor, projectColor, samePath, tabsOf } from '../store/workspa
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
 import { FileTree } from './FileTree';
+import { GitPanel } from './GitPanel';
 
 interface Props {
   projects: Project[];
@@ -29,9 +30,24 @@ interface Props {
   onColorMenu(kind: 'project' | 'tab', id: string, x: number, y: number): void;
   /** Show/hide the project's working tree. */
   onToggleFiles(projectId: string): void;
+  onToggleGit(projectId: string): void;
+  onOpenDiff(projectId: string, repoRoot: string, relPath: string, staged: boolean): void;
   onOpenFile(projectId: string, path: string): void;
   /** Path of the file in the active tab (highlighted in the tree). */
   activeFilePath: string | undefined;
+}
+
+function GitIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="1.3">
+        <circle cx="4.5" cy="3.5" r="1.6" />
+        <circle cx="4.5" cy="12.5" r="1.6" />
+        <circle cx="11.5" cy="5" r="1.6" />
+        <path d="M4.5 5.1v5.8M11.5 6.6c0 3-7 2-7 4.3" />
+      </g>
+    </svg>
+  );
 }
 
 function FolderIcon() {
@@ -215,6 +231,17 @@ export function Sidebar(props: Props) {
                 >
                   <FolderIcon />
                 </button>
+                <button
+                  className={`icon-btn files-toggle${project.gitOpen ? ' on' : ''}`}
+                  title={project.gitOpen ? 'Hide source control' : 'Source control (git)'}
+                  aria-pressed={project.gitOpen === true}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onToggleGit(project.id);
+                  }}
+                >
+                  <GitIcon />
+                </button>
                 <span className="project-actions">
                   <button
                     className="icon-btn"
@@ -249,6 +276,13 @@ export function Sidebar(props: Props) {
                 </span>
               </div>
               {!project.collapsed && projectTabs.map((t) => renderTab(t, project.path))}
+              {!project.collapsed && project.gitOpen && (
+                <GitPanel
+                  projectDir={project.path}
+                  onOpenDiff={(root, rel, staged) => props.onOpenDiff(project.id, root, rel, staged)}
+                  onOpenFile={(p) => props.onOpenFile(project.id, p)}
+                />
+              )}
               {!project.collapsed && project.filesOpen && (
                 <FileTree
                   root={project.path}

@@ -49,8 +49,8 @@ export function TabBar({ tabs, projects, peacock, activeId, onColorMenu, onActiv
             }}
             onClick={() => onActivate(tab.id)}
             onDoubleClick={() => {
-              // File tabs are named after their file.
-              if (tab.kind !== 'file') {
+              // File and diff tabs are named after their file.
+              if (tab.kind !== 'file' && tab.kind !== 'diff') {
                 setEditingId(tab.id);
               }
             }}
