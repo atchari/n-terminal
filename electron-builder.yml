@@ -1,5 +1,6 @@
 appId: dev.nterminal.app
 productName: n-terminal
+copyright: Copyright © 2026 Atchari Wacheesat
 directories:
   buildResources: build
   output: dist

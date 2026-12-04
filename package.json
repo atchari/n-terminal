@@ -3,6 +3,15 @@
   "productName": "n-terminal",
   "version": "0.1.0",
   "description": "A Windows terminal for Claude Code that renders Thai correctly",
+  "author": "Atchari Wacheesat",
+  "homepage": "https://github.com/atchari/n-terminal#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atchari/n-terminal.git"
+  },
+  "bugs": {
+    "url": "https://github.com/atchari/n-terminal/issues"
+  },
   "main": "./out/main/index.js",
   "private": true,
   "license": "MIT",
