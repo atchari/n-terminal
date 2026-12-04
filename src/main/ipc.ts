@@ -18,7 +18,8 @@ import {
   gitUnstage,
   repoRoot,
 } from './git-service';
-import { readPeacockColor } from './peacock';
+import { normalizeHex, readPeacockColor, writePeacockColor } from './peacock';
+import { getProjectRoots } from './store';
 import { runSmoke, SMOKE_PATH } from './smoke';
 import { loadConfig, saveConfig } from './store';
 
@@ -182,6 +183,17 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServ
     return gitDiff(root, rel, staged === true);
   });
 
+  ipcMain.handle(IpcChannel.PeacockWrite, async (_e, root: unknown, color: unknown) => {
+    // Only the root folder of a project in the sidebar, and only a valid hex color (or null).
+    const dir = assertInProject(root);
+    if (!getProjectRoots().some((r) => r.toLowerCase().replace(/[\\/]+$/, '') === dir.toLowerCase().replace(/[\\/]+$/, ''))) {
+      throw new Error('Not a project root');
+    }
+    if (color !== null && normalizeHex(color) === null) {
+      throw new Error('Invalid color');
+    }
+    await writePeacockColor(dir, color === null ? null : (color as string));
+  });
   ipcMain.handle(IpcChannel.PeacockColor, (_e, root: unknown) => readPeacockColor(assertInProject(root)));
   ipcMain.handle(IpcChannel.FsListDir, (_e, dir: unknown) => listDir(assertInProject(dir)));
   ipcMain.handle(IpcChannel.FsReadFile, (_e, path: unknown) => readTextFile(assertInProject(path)));

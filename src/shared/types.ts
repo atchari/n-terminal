@@ -141,6 +141,7 @@ export const IpcChannel = {
   FsUnwatchDir: 'fs:unwatchDir',
   FsChanged: 'fs:changed',
   PeacockColor: 'project:peacockColor',
+  PeacockWrite: 'project:setPeacockColor',
   ShellReveal: 'shell:reveal',
   GitStatus: 'git:status',
   GitStage: 'git:stage',

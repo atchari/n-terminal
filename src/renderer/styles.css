@@ -1152,3 +1152,9 @@ body,
 .diff-editor .cm-mergeView {
   min-height: 100%;
 }
+
+.color-picker-note {
+  margin: -4px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+}

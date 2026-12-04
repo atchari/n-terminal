@@ -39,6 +39,8 @@ export interface NTermApi {
   project: {
     /** VS Code Peacock color from <root>/.vscode/settings.json (read-only), or null. */
     peacockColor(root: string): Promise<string | null>;
+    /** Write "peacock.color" to <root>/.vscode/settings.json (created if missing); null clears it. */
+    setPeacockColor(root: string, color: string | null): Promise<void>;
   };
   shell: {
     /** Open File Explorer with the item selected. */

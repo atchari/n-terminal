@@ -27,13 +27,32 @@ interface Props {
   clearSwatch?: string;
   /** Nothing to clear (already using the fallback). */
   clearDisabled?: boolean;
+  /** Small explanatory line under the title. */
+  note?: string;
   onPick(color: string | undefined): void;
   onClose(): void;
 }
 
 /** Popup palette opened by right-clicking a tab or project. */
-export function ColorPicker({ x, y, title, value, clearLabel, clearSwatch, clearDisabled, onPick, onClose }: Props) {
+export function ColorPicker({ x, y, title, value, clearLabel, clearSwatch, clearDisabled, note, onPick, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const nativeRef = useRef<HTMLInputElement>(null);
+  const onPickRef = useRef(onPick);
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+
+  // The native picker fires "input" while dragging and "change" when its dialog closes:
+  // preview in the hex box while dragging, apply once on close.
+  useEffect(() => {
+    const el = nativeRef.current;
+    if (!el) {
+      return;
+    }
+    const onChange = (): void => onPickRef.current(el.value.toUpperCase());
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, []);
   const [pos, setPos] = useState({ left: x, top: y });
   const [hex, setHex] = useState(value ?? '');
 
@@ -82,6 +101,7 @@ export function ColorPicker({ x, y, title, value, clearLabel, clearSwatch, clear
   return (
     <div ref={ref} className="color-picker" style={{ left: pos.left, top: pos.top }} role="dialog" aria-label={title}>
       <div className="color-picker-title">{title}</div>
+      {note && <div className="color-picker-note">{note}</div>}
       <div className="color-swatches">
         {PRESET_COLORS.map((c) => (
           <button
@@ -96,9 +116,10 @@ export function ColorPicker({ x, y, title, value, clearLabel, clearSwatch, clear
       </div>
       <div className="color-custom">
         <input
+          ref={nativeRef}
           type="color"
           value={HEX.test(hex) ? hex : '#3B82F6'}
-          title="Custom color"
+          title="Pick any color (applies when the picker closes)"
           onChange={(e) => setHex(e.target.value.toUpperCase())}
         />
         <input

@@ -48,6 +48,7 @@ const api: NTermApi = {
   },
   project: {
     peacockColor: (root) => ipcRenderer.invoke(IpcChannel.PeacockColor, root),
+    setPeacockColor: (root, color) => ipcRenderer.invoke(IpcChannel.PeacockWrite, root, color),
   },
   fs: {
     listDir: (dir) => ipcRenderer.invoke(IpcChannel.FsListDir, dir),

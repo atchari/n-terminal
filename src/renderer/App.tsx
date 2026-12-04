@@ -359,31 +359,39 @@ export function App() {
           <ColorPicker
             x={picker.x}
             y={picker.y}
-            title={
-              project
-                ? `Project color: ${project.name}${!project.color && ws.peacock[project.id] ? ' (from Peacock)' : ''}`
-                : `Terminal color: ${tab?.title ?? ''}`
-            }
+            title={project ? `Project color: ${project.name}` : `Terminal color: ${tab?.title ?? ''}`}
+            note={project ? 'Saved as peacock.color in .vscode/settings.json' : undefined}
             value={project ? (project.color ?? ws.peacock[project.id]) : tab?.color}
-            clearLabel={
-              project
-                ? ws.peacock[project.id]
-                  ? `Reset to Peacock color (${ws.peacock[project.id]})`
-                  : 'No color'
-                : tab?.projectId
-                  ? 'Use project color'
-                  : 'No color'
-            }
-            clearSwatch={project ? ws.peacock[project.id] : undefined}
-            clearDisabled={project ? !project.color : !tab?.color}
+            clearLabel={project ? 'No color' : tab?.projectId ? 'Use project color' : 'No color'}
+            clearDisabled={project ? !(project.color ?? ws.peacock[project.id]) : !tab?.color}
             onPick={(color) => {
-              if (project) {
-                ws.setProjectColor(project.id, color);
-              } else if (tab) {
-                ws.setTabColor(tab.id, color);
-              }
               setPicker(undefined);
               refocus();
+              if (tab) {
+                ws.setTabColor(tab.id, color);
+                return;
+              }
+              if (!project) {
+                return;
+              }
+              // Project color = Peacock color: write it to the project's .vscode/settings.json
+              // (VS Code's Peacock picks the change up and recolors the window itself).
+              void window.nterm.project
+                .setPeacockColor(project.path, color ?? null)
+                .then(() => {
+                  ws.setProjectColor(project.id, undefined);
+                  const next = { ...useWorkspace.getState().peacock };
+                  if (color) {
+                    next[project.id] = color.toUpperCase();
+                  } else {
+                    delete next[project.id];
+                  }
+                  ws.setPeacock(next);
+                  void refreshPeacock();
+                })
+                .catch((e: unknown) => {
+                  window.alert(`Could not save the color to .vscode/settings.json:\n${String(e)}`);
+                });
             }}
             onClose={closePicker}
           />

@@ -66,6 +66,133 @@ export function normalizeHex(value: unknown): string | null {
   return m ? `#${m[1]}`.toUpperCase() : null;
 }
 
+type Token =
+  | { kind: 'str'; start: number; end: number; text: string }
+  | { kind: 'punct'; ch: string; start: number; end: number }
+  | { kind: 'lit'; start: number; end: number };
+
+/** Tokens of a JSONC document, skipping whitespace and comments. */
+function tokenize(text: string): Token[] {
+  const tokens: Token[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') {
+        i++;
+      }
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else if (ch === '"') {
+      const start = i;
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        i += text[i] === '\\' ? 2 : 1;
+      }
+      i++;
+      let value = '';
+      try {
+        value = JSON.parse(text.slice(start, i)) as string;
+      } catch {
+        // keep raw-ish
+      }
+      tokens.push({ kind: 'str', start, end: i, text: value });
+    } else if ('{}[]:,'.includes(ch)) {
+      tokens.push({ kind: 'punct', ch, start: i, end: i + 1 });
+      i++;
+    } else if (/\s/.test(ch)) {
+      i++;
+    } else {
+      const start = i;
+      while (i < text.length && !/[\s{}[\]:,"/]/.test(text[i])) {
+        i++;
+      }
+      tokens.push({ kind: 'lit', start, end: i });
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Set a top-level string property in a JSONC object, editing only that spot so comments,
+ * formatting and every other setting stay exactly as they were.
+ */
+export function setTopLevelString(text: string, key: string, value: string): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const literal = JSON.stringify(value);
+  const tokens = tokenize(text);
+  if (tokens.length === 0) {
+    return `{${eol}  ${JSON.stringify(key)}: ${literal}${eol}}${eol}`;
+  }
+  const first = tokens[0];
+  if (first.kind !== 'punct' || first.ch !== '{') {
+    throw new Error('settings.json is not a JSON object');
+  }
+  let depth = 0;
+  let closeIndex = -1;
+  for (let t = 0; t < tokens.length; t++) {
+    const tok = tokens[t];
+    if (tok.kind === 'punct' && (tok.ch === '{' || tok.ch === '[')) {
+      depth++;
+    } else if (tok.kind === 'punct' && (tok.ch === '}' || tok.ch === ']')) {
+      depth--;
+      if (depth === 0) {
+        closeIndex = t;
+        break;
+      }
+    } else if (depth === 1 && tok.kind === 'str') {
+      const colon = tokens[t + 1];
+      const val = tokens[t + 2];
+      if (colon?.kind === 'punct' && colon.ch === ':' && tok.text === key && val && val.kind !== 'punct') {
+        // Existing key with a scalar value: replace just the value.
+        return text.slice(0, val.start) + literal + text.slice(val.end);
+      }
+    }
+  }
+  if (closeIndex < 0) {
+    throw new Error('settings.json is not valid JSON');
+  }
+  // Indent like the first member, or two spaces.
+  const firstKey = tokens.find((tk, idx) => idx > 0 && tk.kind === 'str');
+  let indent = '  ';
+  if (firstKey) {
+    const lineStart = text.lastIndexOf('\n', firstKey.start) + 1;
+    const lead = text.slice(lineStart, firstKey.start);
+    if (/^[ \t]*$/.test(lead)) {
+      indent = lead;
+    }
+  }
+  const member = `${indent}${JSON.stringify(key)}: ${literal}`;
+  const prev = tokens[closeIndex - 1];
+  const close = tokens[closeIndex];
+  if (prev.kind === 'punct' && prev.ch === '{') {
+    return `${text.slice(0, prev.end)}${eol}${member}${eol}${text.slice(close.start)}`;
+  }
+  const sep = prev.kind === 'punct' && prev.ch === ',' ? '' : ',';
+  return `${text.slice(0, prev.end)}${sep}${eol}${member}${text.slice(prev.end)}`;
+}
+
+/**
+ * Write the project color as Peacock's "peacock.color" (creating .vscode/settings.json if
+ * needed). Peacock itself listens for this setting and recomputes VS Code's colors from it.
+ * `null` writes an empty string, which makes Peacock remove its colors.
+ */
+export async function writePeacockColor(projectRoot: string, color: string | null): Promise<void> {
+  const dir = join(projectRoot, '.vscode');
+  const file = join(dir, 'settings.json');
+  let text = '';
+  try {
+    text = await fs.readFile(file, 'utf8');
+  } catch {
+    await fs.mkdir(dir, { recursive: true });
+  }
+  const bom = text.startsWith('\uFEFF');
+  const body = bom ? text.slice(1) : text;
+  const next = setTopLevelString(body, 'peacock.color', color ? normalizeHex(color) ?? '' : '');
+  await fs.writeFile(file, (bom ? '\uFEFF' : '') + next, 'utf8');
+}
+
 export async function readPeacockColor(projectRoot: string): Promise<string | null> {
   let text: string;
   try {
