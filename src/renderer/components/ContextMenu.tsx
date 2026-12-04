@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MenuItem {
   label: string;
   hint?: string;
+  /** Draw a divider line above this item. */
+  separatorBefore?: boolean;
   onSelect(): void;
 }
 
@@ -54,19 +56,21 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
 
   return (
     <div ref={ref} className="context-menu" role="menu" style={{ left: pos.left, top: pos.top }}>
-      {items.map((item) => (
-        <button
-          key={item.label}
-          role="menuitem"
-          className="context-menu-item"
-          onClick={() => {
-            item.onSelect();
-            onClose();
-          }}
-        >
-          <span>{item.label}</span>
-          {item.hint && <span className="context-menu-hint">{item.hint}</span>}
-        </button>
+      {items.map((item, i) => (
+        <Fragment key={`${i}:${item.label}`}>
+          {item.separatorBefore && i > 0 && <div className="context-menu-separator" role="separator" />}
+          <button
+            role="menuitem"
+            className="context-menu-item"
+            onClick={() => {
+              item.onSelect();
+              onClose();
+            }}
+          >
+            <span>{item.label}</span>
+            {item.hint && <span className="context-menu-hint">{item.hint}</span>}
+          </button>
+        </Fragment>
       ))}
     </div>
   );

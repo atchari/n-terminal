@@ -6,6 +6,8 @@ import { useFadingScrollbar } from '../lib/use-fading-scrollbar';
 import { describeSync, useGitSyncPolling, useProjectSync } from '../store/git-sync-store';
 import { effectiveColor, projectColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
+import { ContextMenu } from './ContextMenu';
+import type { MenuItem } from './ContextMenu';
 import { EditableTitle } from './EditableTitle';
 import { FileTree } from './FileTree';
 import { GitPanel } from './GitPanel';
@@ -146,8 +148,13 @@ export function Sidebar(props: Props) {
   const onScroll = useFadingScrollbar();
   useGitSyncPolling(projects.map((p) => p.path));
   const [dragging, setDragging] = useState<Dragging | undefined>();
-  /** Drop indicator: "p:<id>" before a project, "g:<id>" into/before a group, "end" the bottom zone. */
+  /**
+   * Drop indicator: "p:<id>" before a project, "pa:<id>" after it, "g:<id>" into/before a group,
+   * "end" the bottom zone.
+   */
   const [dropTarget, setDropTarget] = useState<string | undefined>();
+  /** Right-click menu of a project. */
+  const [menu, setMenu] = useState<{ projectId: string; x: number; y: number } | undefined>();
   // Files live in the tree and the tab bar; the sidebar lists terminals only.
   const terminalsOf = (projectId: string | null): Tab[] => tabsOf(tabs, projectId).filter((t) => t.kind !== 'file');
   const ungrouped = terminalsOf(null);
@@ -155,6 +162,8 @@ export function Sidebar(props: Props) {
   const projectsIn = (groupId: string | null): Project[] =>
     projects.filter((p) => (p.groupId && groupIds.has(p.groupId) ? p.groupId : null) === groupId);
   const looseProjects = projectsIn(null);
+  /** The group a project is shown in (a stale groupId counts as no group). */
+  const groupOf = (p: Project): string | null => (p.groupId && groupIds.has(p.groupId) ? p.groupId : null);
 
   const renderTab = (tab: Tab, root: string | undefined) => {
     const rel = relativeLocation(tab.cwd, root);
@@ -232,22 +241,72 @@ export function Sidebar(props: Props) {
     return true;
   };
 
+  /** Right-click menu of a project: color, groups (added at the end of the group), rename, remove. */
+  const projectMenuItems = (projectId: string, x: number, y: number): MenuItem[] => {
+    const project = projects.find((p) => p.id === projectId);
+    if (!project) {
+      return [];
+    }
+    const current = groupOf(project);
+    const items: MenuItem[] = [
+      { label: 'Change color…', onSelect: () => props.onColorMenu('project', project.id, x, y) },
+    ];
+    groups
+      .filter((g) => g.id !== current)
+      .forEach((g, i) => {
+        items.push({
+          label: `${current ? 'Move' : 'Add'} to group “${g.name}”`,
+          separatorBefore: i === 0,
+          onSelect: () => {
+            props.onPlaceProject(project.id, g.id);
+            // Show where it went.
+            if (g.collapsed) {
+              props.onToggleGroupCollapsed(g.id);
+            }
+          },
+        });
+      });
+    items.push({
+      label: 'Add to a new group…',
+      separatorBefore: groups.every((g) => g.id === current),
+      onSelect: () => {
+        const id = props.onAddGroup();
+        props.onPlaceProject(project.id, id);
+        setEditingGroupId(id);
+      },
+    });
+    if (current) {
+      items.push({ label: 'Remove from group', onSelect: () => props.onPlaceProject(project.id, null) });
+    }
+    items.push(
+      { label: 'Rename', separatorBefore: true, onSelect: () => setEditingProjectId(project.id) },
+      { label: 'Remove from sidebar', onSelect: () => props.onRemoveProject(project.id) },
+    );
+    return items;
+  };
+
   const renderProject = (project: Project) => {
     const projectTabs = terminalsOf(project.id);
     const selected = activeProjectId === project.id;
     const pColor = projectColor(project, peacock);
     const fromPeacock = !project.color && peacock[project.id] !== undefined;
-    const target = `p:${project.id}`;
+    const before = `p:${project.id}`;
+    const after = `pa:${project.id}`;
+    // Upper half of the header = drop before this project, lower half = after it.
+    const isLowerHalf = (e: DragEvent): boolean => {
+      const r = e.currentTarget.getBoundingClientRect();
+      return e.clientY > r.top + r.height / 2;
+    };
     return (
       <section key={project.id} className="project">
         <div
-          className={`project-header${selected ? ' selected' : ''}${dropTarget === target ? ' drop-target' : ''}${pColor ? ' colored' : ''}`}
+          className={`project-header${selected ? ' selected' : ''}${dropTarget === before ? ' drop-target' : ''}${dropTarget === after ? ' drop-after' : ''}${pColor ? ' colored' : ''}`}
           style={colorStyle(pColor)}
           onContextMenu={(e) => {
             e.preventDefault();
-            props.onColorMenu('project', project.id, e.clientX, e.clientY);
+            setMenu({ projectId: project.id, x: e.clientX, y: e.clientY });
           }}
-          title={`${project.path}\nDouble-click to rename · right-click for color · drag onto a group to move it`}
+          title={`${project.path}\nDouble-click to rename · right-click for color and groups · drag to move it`}
           draggable={editingProjectId !== project.id}
           onDragStart={(e) => {
             e.dataTransfer.setData(DRAG_PROJECT, project.id);
@@ -255,11 +314,24 @@ export function Sidebar(props: Props) {
             setDragging({ kind: 'project', id: project.id });
           }}
           onDragEnd={endDrag}
-          onDragOver={allowDrop(['project'], target)}
-          onDragLeave={leaveDrop(target)}
+          onDragOver={(e) => allowDrop(['project'], isLowerHalf(e) ? after : before)(e)}
+          onDragLeave={() => setDropTarget((t) => (t === before || t === after ? undefined : t))}
           onDrop={(e) => {
-            // Dropped on a project: take its place (and its group).
-            takeDrop(e, 'project', (id) => props.onPlaceProject(id, project.groupId ?? null, project.id));
+            // Dropped on a project: go right before or after it, in its group.
+            const lower = isLowerHalf(e);
+            const group = groupOf(project);
+            takeDrop(e, 'project', (id) => {
+              if (id === project.id) {
+                return;
+              }
+              if (!lower) {
+                props.onPlaceProject(id, group, project.id);
+                return;
+              }
+              const siblings = projectsIn(group).filter((p) => p.id !== id);
+              const next = siblings[siblings.findIndex((p) => p.id === project.id) + 1];
+              props.onPlaceProject(id, group, next?.id);
+            });
             endDrag();
           }}
           onClick={() => props.onSelectProject(project.id)}
@@ -534,6 +606,9 @@ export function Sidebar(props: Props) {
           </section>
         )}
       </div>
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} items={projectMenuItems(menu.projectId, menu.x, menu.y)} onClose={() => setMenu(undefined)} />
+      )}
     </aside>
   );
 }

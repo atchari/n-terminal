@@ -1455,3 +1455,18 @@ body,
 .about-close:hover {
   background: #1177bb;
 }
+.project-header.drop-after {
+  box-shadow: inset 0 -2px 0 #0078d4;
+}
+
+.project-header.colored.drop-after {
+  box-shadow:
+    inset 3px 0 0 var(--item-color),
+    inset 0 -2px 0 #0078d4;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: #454545;
+}
