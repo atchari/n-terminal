@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DirEntry } from '../../shared/types';
 import { watchDir } from '../lib/fs-watch';
 import { ContextMenu } from './ContextMenu';
+import { FileIcon, FolderIcon } from './FileIcon';
 
 interface Props {
   root: string;
@@ -90,6 +91,7 @@ function DirChildren({ dir, depth, expanded, toggle, activeKey, onOpenFile, onMe
               }}
             >
               <span className="tree-twisty">{e.kind === 'dir' ? (open ? '▾' : '▸') : ''}</span>
+              {e.kind === 'dir' ? <FolderIcon name={e.name} open={open} /> : <FileIcon name={e.name} />}
               <span className="tree-name">{e.name}</span>
             </div>
             {open && (

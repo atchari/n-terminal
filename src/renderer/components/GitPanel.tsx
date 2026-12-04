@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitFileChange, GitResult, GitStatus } from '../../shared/types';
 import { ContextMenu } from './ContextMenu';
+import { FileIcon } from './FileIcon';
 import type { MenuItem } from './ContextMenu';
 
 interface Props {
@@ -200,6 +201,7 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
           fileMenu(f, isStaged, e.clientX, e.clientY);
         }}
       >
+        <FileIcon name={name} />
         <span className={`git-file-name${l === 'D' ? ' deleted' : ''}`}>{name}</span>
         <span className="git-file-dir">{dir}</span>
         <span className="git-file-actions">

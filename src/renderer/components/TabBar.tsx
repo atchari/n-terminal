@@ -4,6 +4,8 @@ import { colorStyle } from '../lib/color-style';
 import { effectiveColor } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
+import { FileIcon } from './FileIcon';
+import { basename } from '../lib/fs-watch';
 
 interface Props {
   /** Tabs of the active project (or of Ungrouped). */
@@ -55,6 +57,7 @@ export function TabBar({ tabs, projects, peacock, activeId, onColorMenu, onActiv
               }
             }}
           >
+            {(tab.kind === 'file' || tab.kind === 'diff') && tab.filePath && <FileIcon name={basename(tab.filePath)} />}
             <EditableTitle
               className="tab-title"
               value={tab.title}

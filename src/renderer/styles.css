@@ -1158,3 +1158,21 @@ body,
   color: var(--muted);
   font-size: 11px;
 }
+
+/* ---- File icons ---- */
+.file-icon {
+  flex-shrink: 0;
+  display: block;
+}
+
+.tree-row .file-icon {
+  margin-right: 5px;
+}
+
+.tab .file-icon {
+  margin-right: -1px;
+}
+
+.git-file .file-icon {
+  margin-right: -2px;
+}
