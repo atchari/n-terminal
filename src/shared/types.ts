@@ -144,6 +144,7 @@ export const IpcChannel = {
   PeacockWrite: 'project:setPeacockColor',
   ShellReveal: 'shell:reveal',
   GitStatus: 'git:status',
+  GitSync: 'git:sync',
   GitStage: 'git:stage',
   GitStageAll: 'git:stageAll',
   GitUnstage: 'git:unstage',
@@ -193,6 +194,20 @@ export interface GitStatus {
   ahead: number;
   behind: number;
   files: GitFileChange[];
+}
+
+/** Local branch vs its remote, for the sidebar badge (no working-tree scan). */
+export interface GitSync {
+  /** null = detached HEAD. */
+  branch: string | null;
+  /** e.g. "origin/main"; null = the branch has not been published. */
+  upstream: string | null;
+  /** Commits to push. */
+  ahead: number;
+  /** Commits to pull (as of the last fetch; fetched in the background every few minutes). */
+  behind: number;
+  /** The repository has at least one remote. */
+  hasRemote: boolean;
 }
 
 export interface GitResult {

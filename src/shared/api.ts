@@ -4,6 +4,7 @@ import type {
   GitDiff,
   GitResult,
   GitStatus,
+  GitSync,
   PtyCreateOptions,
   PtyCreateResult,
   ReadFileResult,
@@ -53,6 +54,8 @@ export interface NTermApi {
   git: {
     /** null = the project is not inside a git repository. */
     status(projectDir: string): Promise<GitStatus | null>;
+    /** Ahead/behind vs the upstream (cheap; also triggers a background fetch when due). */
+    sync(projectDir: string): Promise<GitSync | null>;
     stage(projectDir: string, paths: string[]): Promise<GitResult>;
     stageAll(projectDir: string): Promise<GitResult>;
     unstage(projectDir: string, paths: string[] | 'all'): Promise<GitResult>;

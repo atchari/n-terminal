@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitFileChange, GitResult, GitStatus } from '../../shared/types';
+import { describeSync, useGitSync, useProjectSync } from '../store/git-sync-store';
 import { ContextMenu } from './ContextMenu';
 import { FileIcon } from './FileIcon';
 import type { MenuItem } from './ContextMenu';
@@ -81,6 +82,7 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
   const [changesOpen, setChangesOpen] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | undefined>();
   const aliveRef = useRef(true);
+  const sync = useProjectSync(projectDir);
 
   const refresh = useCallback(async () => {
     try {
@@ -130,6 +132,8 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
       return false;
     } finally {
       setBusy(undefined);
+      // The sidebar badge too, so it doesn't lag behind a push/pull/commit.
+      void useGitSync.getState().refresh(projectDir);
       await refresh();
     }
   };
@@ -144,6 +148,15 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
   const staged = status.files.filter((f) => !f.untracked && f.index !== '.');
   const changes = status.files.filter((f) => f.untracked || (f.worktree !== '.' && f.worktree !== ' '));
   const root = status.root;
+  const hasRemote = sync?.hasRemote ?? true;
+  const unpublished = status.branch !== null && !status.upstream && hasRemote;
+  const syncText = describeSync({
+    branch: status.branch,
+    upstream: status.upstream,
+    ahead: status.ahead,
+    behind: status.behind,
+    hasRemote,
+  });
 
   const commit = async (): Promise<void> => {
     if (!message.trim()) {
@@ -243,11 +256,6 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
           <BranchIcon />
           {status.branch ?? '(detached)'}
         </span>
-        {(status.behind > 0 || status.ahead > 0) && (
-          <span className="git-sync" title={`${status.behind} to pull, ${status.ahead} to push`}>
-            {status.behind > 0 && `↓${status.behind}`} {status.ahead > 0 && `↑${status.ahead}`}
-          </span>
-        )}
         <span className="spacer" />
         <button className="icon-btn" title="Refresh" disabled={busy !== undefined} onClick={() => void refresh()}>
           ⟳
@@ -261,22 +269,29 @@ export function GitPanel({ projectDir, onOpenDiff, onOpenFile }: Props) {
           {busy === 'fetch' ? '…' : 'Fetch'}
         </button>
         <button
-          className="git-btn"
-          title="Pull"
+          className={`git-btn${status.behind > 0 ? ' primary' : ''}`}
+          title={status.behind > 0 ? `Pull ${status.behind} commit(s) from ${status.upstream ?? 'the remote'}` : 'Pull'}
           disabled={busy !== undefined}
           onClick={() => void act('pull', () => window.nterm.git.pull(projectDir), 'Pulled.')}
         >
-          {busy === 'pull' ? '…' : 'Pull'}
+          {busy === 'pull' ? '…' : status.behind > 0 ? `Pull ↓${status.behind}` : 'Pull'}
         </button>
         <button
-          className="git-btn"
-          title={status.upstream ? 'Push' : 'Publish branch'}
+          className={`git-btn${status.ahead > 0 || unpublished ? ' primary' : ''}`}
+          title={
+            !status.upstream
+              ? 'Publish branch'
+              : status.ahead > 0
+                ? `Push ${status.ahead} commit(s) to ${status.upstream}`
+                : 'Push'
+          }
           disabled={busy !== undefined}
           onClick={() => void act('push', () => window.nterm.git.push(projectDir), 'Pushed.')}
         >
-          {busy === 'push' ? '…' : status.upstream ? 'Push' : 'Publish'}
+          {busy === 'push' ? '…' : !status.upstream ? 'Publish' : status.ahead > 0 ? `Push ↑${status.ahead}` : 'Push'}
         </button>
       </div>
+      {syncText && <div className="git-syncline">{syncText}</div>}
 
       <textarea
         className="git-message"

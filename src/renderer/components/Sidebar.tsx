@@ -3,6 +3,7 @@ import type { DragEvent } from 'react';
 import type { Project } from '../../shared/types';
 import { colorStyle } from '../lib/color-style';
 import { useFadingScrollbar } from '../lib/use-fading-scrollbar';
+import { describeSync, useGitSyncPolling, useProjectSync } from '../store/git-sync-store';
 import { effectiveColor, projectColor, samePath, tabsOf } from '../store/workspace-store';
 import type { Tab } from '../store/workspace-store';
 import { EditableTitle } from './EditableTitle';
@@ -64,6 +65,23 @@ function FolderIcon() {
   );
 }
 
+/** ↑ to push / ↓ to pull / ⇡ not published, next to the project name. */
+function SyncBadge({ dir }: { dir: string }) {
+  const sync = useProjectSync(dir);
+  if (!sync) {
+    return null;
+  }
+  const text = describeSync(sync);
+  if (!text) {
+    return null;
+  }
+  return (
+    <span className="project-sync" title={text}>
+      {!sync.upstream ? '⇡' : `${sync.behind > 0 ? `↓${sync.behind}` : ''}${sync.ahead > 0 ? `↑${sync.ahead}` : ''}`}
+    </span>
+  );
+}
+
 const DRAG_TYPE = 'application/x-nterm-project';
 
 /** Where the terminal is relative to its project root ("" = at the root). */
@@ -89,6 +107,7 @@ export function Sidebar(props: Props) {
   const [editingTabId, setEditingTabId] = useState<string | undefined>();
   const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
   const onScroll = useFadingScrollbar();
+  useGitSyncPolling(projects.map((p) => p.path));
   const [dropTarget, setDropTarget] = useState<string | undefined>();
   // Files live in the tree and the tab bar; the sidebar lists terminals only.
   const terminalsOf = (projectId: string | null): Tab[] => tabsOf(tabs, projectId).filter((t) => t.kind !== 'file');
@@ -217,6 +236,7 @@ export function Sidebar(props: Props) {
                   }}
                   onCancel={() => setEditingProjectId(undefined)}
                 />
+                <SyncBadge dir={project.path} />
                 {project.collapsed && projectTabs.length > 0 && (
                   <span className="project-count">{projectTabs.length}</span>
                 )}

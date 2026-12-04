@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { MAX_EDIT_BYTES } from '../shared/types';
-import type { GitDiff, GitFileChange, GitResult, GitStatus } from '../shared/types';
+import type { GitDiff, GitFileChange, GitResult, GitStatus, GitSync } from '../shared/types';
 
 /**
  * Git support via the git CLI (no library). Runs git directly with execFile (no shell), so
@@ -19,7 +19,11 @@ interface RunResult {
   stderr: string;
 }
 
-function run(cwd: string, args: string[], timeout = LOCAL_TIMEOUT_MS): Promise<RunResult> {
+/**
+ * @param interactive false for background work: Git Credential Manager must never pop up a
+ *   sign-in window the user didn't ask for (the command just fails instead).
+ */
+function run(cwd: string, args: string[], timeout = LOCAL_TIMEOUT_MS, interactive = true): Promise<RunResult> {
   return new Promise((resolvePromise) => {
     execFile(
       'git',
@@ -34,7 +38,7 @@ function run(cwd: string, args: string[], timeout = LOCAL_TIMEOUT_MS): Promise<R
           ...process.env,
           // Never block on a terminal prompt; Git Credential Manager still shows its own window.
           GIT_TERMINAL_PROMPT: '0',
-          GCM_INTERACTIVE: 'auto',
+          GCM_INTERACTIVE: interactive ? 'auto' : 'never',
         },
       },
       (error, stdout, stderr) => {
@@ -190,11 +194,68 @@ export async function gitCommit(root: string, message: string): Promise<GitResul
   return queued(root, async () => result(await run(root, ['commit', '-m', message])));
 }
 
+/** How often the remote is fetched in the background (VS Code's git.autofetchPeriod default). */
+const AUTO_FETCH_MS = 3 * 60_000;
+const lastFetch = new Map<string, number>();
+const markFetched = (root: string): void => void lastFetch.set(root.toLowerCase(), Date.now());
+
+/**
+ * Fetch the current branch's remote in the background when the last fetch is old enough, so
+ * "behind" counts are known without pressing Fetch. Non-interactive and silent: failures (no
+ * network, no credentials) are ignored and retried on the next period.
+ */
+function autoFetch(root: string): void {
+  const key = root.toLowerCase();
+  if (Date.now() - (lastFetch.get(key) ?? 0) < AUTO_FETCH_MS) {
+    return;
+  }
+  lastFetch.set(key, Date.now());
+  void queued(root, () => run(root, ['fetch'], NETWORK_TIMEOUT_MS, false));
+}
+
+/**
+ * Local vs remote for a project, cheap enough to poll for every project in the sidebar (no
+ * working-tree scan). Also kicks off a background fetch when one is due.
+ */
+export async function gitSync(dir: string): Promise<GitSync | null> {
+  const root = await repoRoot(dir);
+  if (!root) {
+    return null;
+  }
+  const sync = await queued(root, async (): Promise<GitSync> => {
+    const head = await run(root, ['symbolic-ref', '-q', '--short', 'HEAD']);
+    const branch = head.code === 0 ? head.stdout.trim() || null : null;
+    const hasRemote = (await run(root, ['remote'])).stdout.trim() !== '';
+    const s: GitSync = { branch, upstream: null, ahead: 0, behind: 0, hasRemote };
+    if (!branch) {
+      return s;
+    }
+    const up = await run(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+    if (up.code !== 0) {
+      return s;
+    }
+    s.upstream = up.stdout.trim();
+    const counts = await run(root, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']);
+    const m = /(\d+)\s+(\d+)/.exec(counts.stdout);
+    if (m) {
+      s.ahead = Number(m[1]);
+      s.behind = Number(m[2]);
+    }
+    return s;
+  });
+  if (sync.upstream) {
+    autoFetch(root);
+  }
+  return sync;
+}
+
 export async function gitFetch(root: string): Promise<GitResult> {
+  markFetched(root);
   return queued(root, async () => result(await run(root, ['fetch', '--prune'], NETWORK_TIMEOUT_MS)));
 }
 
 export async function gitPull(root: string): Promise<GitResult> {
+  markFetched(root);
   // Plain `git pull` so the user's pull.rebase / pull.ff settings apply, as in VS Code.
   return queued(root, async () => result(await run(root, ['pull'], NETWORK_TIMEOUT_MS)));
 }

@@ -37,6 +37,7 @@ const api: NTermApi = {
   },
   git: {
     status: (dir) => ipcRenderer.invoke(IpcChannel.GitStatus, dir),
+    sync: (dir) => ipcRenderer.invoke(IpcChannel.GitSync, dir),
     stage: (dir, paths) => ipcRenderer.invoke(IpcChannel.GitStage, dir, paths),
     stageAll: (dir) => ipcRenderer.invoke(IpcChannel.GitStageAll, dir),
     unstage: (dir, paths) => ipcRenderer.invoke(IpcChannel.GitUnstage, dir, paths),

@@ -15,6 +15,7 @@ import {
   gitStage,
   gitStageAll,
   gitStatus,
+  gitSync,
   gitUnstage,
   repoRoot,
 } from './git-service';
@@ -159,6 +160,7 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServ
     return root;
   };
   ipcMain.handle(IpcChannel.GitStatus, (_e, dir: unknown) => gitStatus(assertInProject(dir)));
+  ipcMain.handle(IpcChannel.GitSync, (_e, dir: unknown) => gitSync(assertInProject(dir)));
   ipcMain.handle(IpcChannel.GitStage, async (_e, dir: unknown, paths: unknown) => {
     const root = await requireRepo(dir);
     return gitStage(root, assertRepoPaths(root, paths));

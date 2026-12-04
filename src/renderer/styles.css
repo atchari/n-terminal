@@ -352,6 +352,15 @@ body,
   white-space: nowrap;
 }
 
+.project-sync {
+  color: #3794ff;
+  font-weight: normal;
+  font-size: 11px;
+  padding: 0 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .project-count {
   color: var(--muted);
   font-weight: normal;
@@ -930,9 +939,20 @@ body,
   white-space: nowrap;
 }
 
-.git-sync {
+.git-syncline {
   color: #3794ff;
-  white-space: nowrap;
+  font-size: 11px;
+  padding: 2px 0 0;
+}
+
+.git-btn.primary {
+  background: #0e639c;
+  border-color: #1177bb;
+  color: #fff;
+}
+
+.git-btn.primary:hover:not(:disabled) {
+  background: #1177bb;
 }
 
 .git-btn {
