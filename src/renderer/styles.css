@@ -1196,3 +1196,262 @@ body,
 .git-file .file-icon {
   margin-right: -2px;
 }
+
+/* ---- Top bar: tab bar + app menu (top right) ---- */
+.top-bar {
+  display: flex;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.top-bar .tab-bar {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-menu {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  background: #1f1f1f;
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+.app-menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.app-menu-button:hover,
+.app-menu-button.open {
+  background: #2a2a2a;
+  color: var(--fg);
+}
+
+.context-menu.app-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 4px;
+  min-width: 200px;
+}
+
+/* ---- Project groups (sidebar) ---- */
+.sidebar-header-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.sidebar-header-actions .icon-btn svg {
+  vertical-align: middle;
+}
+
+.group {
+  margin: 2px 0 4px;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 4px;
+  color: var(--fg);
+  font-weight: 600;
+  user-select: none;
+  background: #1c1c1c;
+  border-top: 2px solid transparent;
+}
+
+.group-header:hover {
+  background: #242424;
+}
+
+.group.colored .group-header {
+  background: color-mix(in srgb, var(--item-color) 16%, #181818);
+}
+
+.group.colored .group-header:hover {
+  background: color-mix(in srgb, var(--item-color) 24%, #181818);
+}
+
+.group-header:hover .project-actions {
+  display: inline-flex;
+}
+
+.group-icon {
+  display: inline-flex;
+  margin: 0 4px 0 1px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.group.colored .group-icon {
+  color: var(--item-color);
+}
+
+.group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-count {
+  color: var(--muted);
+  font-weight: normal;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.group-body {
+  margin-left: 9px;
+  border-left: 2px solid #2e2e2e;
+}
+
+.group.colored .group-body {
+  border-left-color: color-mix(in srgb, var(--item-color) 65%, transparent);
+}
+
+.group-empty,
+.sidebar-drop-end {
+  margin: 4px 8px;
+  padding: 6px;
+  border: 1px dashed #3c3c3c;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.sidebar-drop-end {
+  border-color: #0078d4;
+}
+
+.group-header.drop-before {
+  border-top-color: #0078d4;
+}
+
+.group-header.drop-into,
+.group-empty.drop-into,
+.sidebar-drop-end.drop-into {
+  background: rgba(0, 120, 212, 0.2);
+  box-shadow: inset 0 0 0 1px #0078d4;
+}
+
+/* ---- Modal / About ---- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.about-dialog {
+  width: 340px;
+  padding: 24px 24px 18px;
+  background: #252526;
+  border: 1px solid #454545;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  color: var(--fg);
+  text-align: center;
+}
+
+.about-icon {
+  display: block;
+  margin: 0 auto 10px;
+}
+
+.about-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.about-version {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.about-desc {
+  margin: 12px 0;
+}
+
+.about-credit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 14px 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: #1e1e1e;
+}
+
+.about-credit-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.about-credit-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.about-versions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.about-versions th,
+.about-versions td {
+  padding: 2px 4px;
+}
+
+.about-versions th {
+  width: 50%;
+  text-align: right;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.about-versions td {
+  text-align: left;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.about-legal {
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.about-close {
+  min-width: 90px;
+  padding: 6px 14px;
+  border: 1px solid #0078d4;
+  border-radius: 4px;
+  background: #0e639c;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.about-close:hover {
+  background: #1177bb;
+}

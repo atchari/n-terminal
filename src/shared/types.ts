@@ -13,6 +13,17 @@ export interface Project {
   filesOpen?: boolean;
   /** Whether the Source Control (git) section is shown under the project. */
   gitOpen?: boolean;
+  /** Sidebar group the project is in; missing = not in a group. */
+  groupId?: string;
+  order: number;
+}
+
+/** A named, colored group of projects in the sidebar (only a sidebar folder: nothing on disk). */
+export interface ProjectGroup {
+  id: string;
+  name: string;
+  color?: string;
+  collapsed: boolean;
   order: number;
 }
 
@@ -57,8 +68,12 @@ export const SIDEBAR_MIN_WIDTH = 160;
 export const SIDEBAR_MAX_WIDTH = 640;
 export const SIDEBAR_DEFAULT_WIDTH = 240;
 
+/** v2 (2026-12-04): added project groups. */
+export const CONFIG_VERSION = 2;
+
 export interface AppConfig {
-  version: 1;
+  version: typeof CONFIG_VERSION;
+  groups: ProjectGroup[];
   projects: Project[];
   /** Terminals of projects (always) and pinned ungrouped tabs (Phase 3). */
   tabs: TabState[];
@@ -90,6 +105,8 @@ export interface PtyCreateResult {
 }
 
 export interface VersionInfo {
+  /** n-terminal's own version (package.json). */
+  app: string;
   electron: string;
   chrome: string;
   node: string;
@@ -109,7 +126,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export const DEFAULT_CONFIG: AppConfig = {
-  version: 1,
+  version: CONFIG_VERSION,
+  groups: [],
   projects: [],
   tabs: [],
   settings: DEFAULT_SETTINGS,

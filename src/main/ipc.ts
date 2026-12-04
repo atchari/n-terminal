@@ -226,6 +226,7 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined): IpcServ
   });
 
   ipcMain.handle(IpcChannel.AppVersions, (): VersionInfo => ({
+    app: app.getVersion(),
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     node: process.versions.node,

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { basename, dirname } from '../lib/fs-watch';
-import type { AppConfig, Project, ShellKind, TabState } from '../../shared/types';
+import type { AppConfig, Project, ProjectGroup, ShellKind, TabState } from '../../shared/types';
 
 /** Runtime tab state on top of what is persisted. */
 export interface Tab extends TabState {
@@ -31,6 +31,9 @@ export const groupKey = (projectId: string | null): string => projectId ?? UNGRO
 
 interface WorkspaceState {
   hydrated: boolean;
+  /** Sidebar groups, in display order. */
+  groups: ProjectGroup[];
+  /** Projects in display order (a group shows its own projects in this order). */
   projects: Project[];
   tabs: Tab[];
   activeTabId: string | undefined;
@@ -43,11 +46,25 @@ interface WorkspaceState {
   peacock: Record<string, string>;
 
   hydrate(config: AppConfig): void;
-  toPersisted(): Pick<AppConfig, 'projects' | 'tabs' | 'activeTabId'>;
+  toPersisted(): Pick<AppConfig, 'groups' | 'projects' | 'tabs' | 'activeTabId'>;
 
   addProject(path: string): string;
   removeProject(id: string): void;
-  moveProject(id: string, toIndex: number): void;
+  /**
+   * Move a project into `groupId` (null = no group), right before `beforeId`
+   * (a project in that group) or, without one, to the end of that group.
+   */
+  placeProject(id: string, groupId: string | null, beforeId?: string): void;
+  /** Returns the new group's id. */
+  addGroup(name?: string): string;
+  /** An empty name keeps the current one. */
+  renameGroup(id: string, name: string): void;
+  /** Deletes only the group: its projects stay in the sidebar, ungrouped. */
+  removeGroup(id: string): void;
+  /** Move a group right before `beforeId` (undefined = to the end). */
+  moveGroup(id: string, beforeId?: string): void;
+  toggleGroupCollapsed(id: string): void;
+  setGroupColor(id: string, color: string | undefined): void;
   toggleCollapsed(id: string): void;
   /** An empty name reverts to the folder name. */
   renameProject(id: string, name: string): void;
@@ -116,6 +133,7 @@ export function tabsOf(tabs: Tab[], projectId: string | null): Tab[] {
 
 export const useWorkspace = create<WorkspaceState>((set, get) => ({
   hydrated: false,
+  groups: [],
   projects: [],
   tabs: [],
   activeTabId: undefined,
@@ -126,6 +144,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   peacock: {},
 
   hydrate(config) {
+    const groups = [...config.groups].sort((a, b) => a.order - b.order);
     const projects = [...config.projects].sort((a, b) => a.order - b.order);
     const tabs: Tab[] = config.tabs.map((t) => ({
       ...t,
@@ -134,7 +153,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       started: false,
       dirty: false,
     }));
-    set({ hydrated: true, projects, tabs, defaultShell: config.settings.defaultShell });
+    set({ hydrated: true, groups, projects, tabs, defaultShell: config.settings.defaultShell });
 
     const saved = config.activeTabId && tabs.find((t) => t.id === config.activeTabId);
     if (saved) {
@@ -147,10 +166,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   toPersisted() {
-    const { projects, tabs, activeTabId } = get();
+    const { groups, projects, tabs, activeTabId } = get();
     // Diff tabs are cheap to reopen and their content is transient: never saved.
     const kept = tabs.filter((t) => t.kind !== 'diff' && (t.projectId !== null || t.pinned));
     return {
+      groups: groups.map((g, i) => ({ ...g, order: i })),
       projects: projects.map((p, i) => ({ ...p, order: i })),
       tabs: kept.map((t) => {
         const out: TabState = {
@@ -215,15 +235,80 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  moveProject(id, toIndex) {
+  placeProject(id, groupId, beforeId) {
     const projects = [...get().projects];
     const from = projects.findIndex((p) => p.id === id);
-    if (from === -1) {
+    if (from === -1 || id === beforeId) {
       return;
     }
-    const [moved] = projects.splice(from, 1);
-    projects.splice(Math.max(0, Math.min(toIndex, projects.length)), 0, moved);
+    const [taken] = projects.splice(from, 1);
+    const moved: Project = { ...taken };
+    if (groupId && get().groups.some((g) => g.id === groupId)) {
+      moved.groupId = groupId;
+    } else {
+      delete moved.groupId;
+    }
+    let at = beforeId ? projects.findIndex((p) => p.id === beforeId) : -1;
+    if (at === -1) {
+      // End of the group: right after its last project (or at the very end).
+      const sameGroup = (p: Project): boolean => (p.groupId ?? null) === (moved.groupId ?? null);
+      const last = projects.findLastIndex(sameGroup);
+      at = last === -1 ? projects.length : last + 1;
+    }
+    projects.splice(at, 0, moved);
     set({ projects: projects.map((p, i) => ({ ...p, order: i })) });
+  },
+
+  addGroup(name) {
+    const group: ProjectGroup = {
+      id: crypto.randomUUID(),
+      name: name?.trim().slice(0, 200) || 'New group',
+      collapsed: false,
+      order: get().groups.length,
+    };
+    set({ groups: [...get().groups, group] });
+    return group.id;
+  },
+
+  renameGroup(id, name) {
+    const trimmed = name.trim().slice(0, 200);
+    if (trimmed) {
+      set({ groups: get().groups.map((g) => (g.id === id ? { ...g, name: trimmed } : g)) });
+    }
+  },
+
+  removeGroup(id) {
+    set({
+      groups: get().groups.filter((g) => g.id !== id).map((g, i) => ({ ...g, order: i })),
+      projects: get().projects.map((p) => {
+        if (p.groupId !== id) {
+          return p;
+        }
+        const next = { ...p };
+        delete next.groupId;
+        return next;
+      }),
+    });
+  },
+
+  moveGroup(id, beforeId) {
+    const groups = [...get().groups];
+    const from = groups.findIndex((g) => g.id === id);
+    if (from === -1 || id === beforeId) {
+      return;
+    }
+    const [moved] = groups.splice(from, 1);
+    const at = beforeId ? groups.findIndex((g) => g.id === beforeId) : -1;
+    groups.splice(at === -1 ? groups.length : at, 0, moved);
+    set({ groups: groups.map((g, i) => ({ ...g, order: i })) });
+  },
+
+  toggleGroupCollapsed(id) {
+    set({ groups: get().groups.map((g) => (g.id === id ? { ...g, collapsed: !g.collapsed } : g)) });
+  },
+
+  setGroupColor(id, color) {
+    set({ groups: get().groups.map((g) => (g.id === id ? withColor(g, color) : g)) });
   },
 
   renameProject(id, name) {

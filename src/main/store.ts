@@ -1,8 +1,8 @@
 import { app } from 'electron';
 import { promises as fs, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { DEFAULT_CONFIG, DEFAULT_SETTINGS, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
-import type { AppConfig, AppSettings, Project, RendererKind, ShellKind, TabState } from '../shared/types';
+import { CONFIG_VERSION, DEFAULT_CONFIG, DEFAULT_SETTINGS, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
+import type { AppConfig, AppSettings, Project, ProjectGroup, RendererKind, ShellKind, TabState } from '../shared/types';
 
 const SHELLS: readonly ShellKind[] = ['pwsh', 'powershell', 'cmd', 'wsl'];
 const RENDERERS: readonly RendererKind[] = ['auto', 'webgl', 'dom'];
@@ -46,7 +46,23 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   };
 }
 
-function sanitizeProject(raw: unknown, index: number): Project | undefined {
+function sanitizeGroup(raw: unknown, index: number): ProjectGroup | undefined {
+  if (!isRecord(raw) || !isId(raw['id'])) {
+    return undefined;
+  }
+  const g: ProjectGroup = {
+    id: raw['id'],
+    name: isString(raw['name']) ? raw['name'].slice(0, 200) : 'Group',
+    collapsed: raw['collapsed'] === true,
+    order: isOrder(raw['order']) ? raw['order'] : index,
+  };
+  if (isColor(raw['color'])) {
+    g.color = raw['color'];
+  }
+  return g;
+}
+
+function sanitizeProject(raw: unknown, index: number, groupIds: Set<string>): Project | undefined {
   if (!isRecord(raw) || !isId(raw['id']) || !isAbsPath(raw['path'])) {
     return undefined;
   }
@@ -65,6 +81,10 @@ function sanitizeProject(raw: unknown, index: number): Project | undefined {
   }
   if (raw['gitOpen'] === true) {
     p.gitOpen = true;
+  }
+  const groupId = raw['groupId'];
+  if (isId(groupId) && groupIds.has(groupId)) {
+    p.groupId = groupId;
   }
   return p;
 }
@@ -107,16 +127,23 @@ export function sanitizeConfig(raw: unknown): AppConfig {
   if (!isRecord(raw)) {
     return structuredClone(DEFAULT_CONFIG);
   }
-  // Only version 1 exists so far; future migrations go here, keyed on raw.version.
+  // Migrations, keyed on raw.version:
+  //   v1 -> v2: project groups were added. A v1 file has no `groups` and no `Project.groupId`,
+  //             which sanitizes to "no groups, every project ungrouped" — nothing else to convert.
+  const groups = (Array.isArray(raw['groups']) ? raw['groups'] : [])
+    .map(sanitizeGroup)
+    .filter((g): g is ProjectGroup => g !== undefined);
+  const groupIds = new Set(groups.map((g) => g.id));
   const projects = (Array.isArray(raw['projects']) ? raw['projects'] : [])
-    .map(sanitizeProject)
+    .map((p, i) => sanitizeProject(p, i, groupIds))
     .filter((p): p is Project => p !== undefined);
   const projectIds = new Set(projects.map((p) => p.id));
   const tabs = (Array.isArray(raw['tabs']) ? raw['tabs'] : [])
     .map((t, i) => sanitizeTab(t, i, projectIds))
     .filter((t): t is TabState => t !== undefined);
   const config: AppConfig = {
-    version: 1,
+    version: CONFIG_VERSION,
+    groups,
     projects,
     tabs,
     settings: sanitizeSettings(raw['settings']),

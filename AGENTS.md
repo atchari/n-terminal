@@ -69,6 +69,8 @@ src/
       GitPanel.tsx      # source control section per project
       DiffView.tsx      # side-by-side diff tab (@codemirror/merge)
       ColorPicker.tsx
+      AppMenu.tsx       # ☰ dropdown at the top right (About; Settings later)
+      AboutDialog.tsx
     store/              # Zustand stores
     lib/xterm-setup.ts  # central xterm config (font, unicode, addons)
   shared/
@@ -202,6 +204,15 @@ interface Project {
   path: string;            // absolute path
   color?: string;          // hex, e.g. "#F97316"
   collapsed: boolean;
+  groupId?: string;        // sidebar group; missing = not in a group
+  order: number;
+}
+
+interface ProjectGroup {   // a sidebar folder only: nothing on disk
+  id: string;
+  name: string;
+  color?: string;          // stored in our config (not Peacock)
+  collapsed: boolean;
   order: number;
 }
 
@@ -218,7 +229,8 @@ interface TabState {
 }
 
 interface AppConfig {
-  version: 1;
+  version: 2;               // v2 (2026-12-04) added groups; v1 files load as "no groups"
+  groups: ProjectGroup[];
   projects: Project[];
   tabs: TabState[];         // terminals of projects (ungrouped tabs are not saved)
   settings: {
@@ -247,6 +259,8 @@ Bump `version` and write a migration whenever the schema changes.
 - **Source control**: the branch button on a project toggles its git section. Status refreshes every 4 s while the window has focus, on focus, and after every action (`--no-optional-locks`, commands queued per repo). Commit with nothing staged asks to stage all (like VS Code). Push without an upstream publishes the branch to `origin`. Every project header shows its sync state even when the git section is closed (`↑n` to push, `↓n` to pull, `⇡` not published; polled every 15 s while focused); main fetches each repo with an upstream in the background every 3 min (plain `git fetch`, non-interactive: `GCM_INTERACTIVE=never`, failures ignored). Push/Pull buttons show the counts and are highlighted when there is something to do. Clicking a changed file opens a read-only side-by-side diff tab (HEAD→index for staged, index→working tree for changes; working-tree diffs update live). Right-click a changed file: Open changes, Open file, Stage/Unstage, Reveal in File Explorer, Copy relative path.
 - **Reveal in File Explorer**: in the right-click menu of the file tree and of changed files.
 - **Sidebar width**: drag the sidebar's right edge (160–640 px, saved in settings); double-click the edge to reset to 240 px.
+- **Project groups** (owner decision, 2026-12-04): the "new group" button in the sidebar header creates a named group (starts in rename mode). Drag a project onto a group header to move it in, onto another project to take its place (and its group), or onto the "take it out of the group" zone shown while dragging. Groups can be dragged to reorder, renamed (double-click), colored (right-click: same picker; the color tints the header and the rail along its projects, and is saved in our config, not Peacock), collapsed, and deleted (×: its projects stay in the sidebar, ungrouped). Groups are listed first, then projects not in a group.
+- **App menu** (owner decision, 2026-12-04): the ☰ button at the top right opens a dropdown. Today it holds "About n-terminal" (app version, credit "Created by Atchari Wacheesat", runtime versions); Settings goes here when it is built.
 
 ### Keyboard shortcuts
 | Key | Action |

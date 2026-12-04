@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../shared/types';
 import type { RendererKind, VersionInfo } from '../shared/types';
+import { AboutDialog } from './components/AboutDialog';
+import { AppMenu } from './components/AppMenu';
 import { ColorPicker } from './components/ColorPicker';
 import { DiffView } from './components/DiffView';
 import { FileView } from './components/FileView';
@@ -30,7 +32,8 @@ export function App() {
   const [statuses, setStatuses] = useState<Record<string, TerminalStatus>>({});
   const [focusToken, setFocusToken] = useState(0);
   const refocus = useCallback(() => setFocusToken((n) => n + 1), []);
-  const [picker, setPicker] = useState<{ kind: 'project' | 'tab'; id: string; x: number; y: number } | undefined>();
+  const [picker, setPicker] = useState<{ kind: 'group' | 'project' | 'tab'; id: string; x: number; y: number } | undefined>();
+  const [aboutOpen, setAboutOpen] = useState(false);
   const closePicker = useCallback(() => setPicker(undefined), []);
   /** Width while the sidebar edge is being dragged (saved to settings on release). */
   const [dragWidth, setDragWidth] = useState<number | undefined>();
@@ -41,7 +44,12 @@ export function App() {
       void refreshPeacock();
       // Save whenever projects/terminals change (main debounces and writes atomically).
       useWorkspace.subscribe((s, prev) => {
-        if (s.projects !== prev.projects || s.tabs !== prev.tabs || s.activeTabId !== prev.activeTabId) {
+        if (
+          s.groups !== prev.groups ||
+          s.projects !== prev.projects ||
+          s.tabs !== prev.tabs ||
+          s.activeTabId !== prev.activeTabId
+        ) {
           persistNow();
         }
         if (s.projects.length !== prev.projects.length) {
@@ -116,6 +124,18 @@ export function App() {
         : `Remove "${project.name}" from the sidebar?\nThe folder itself is not deleted.`;
     if (window.confirm(msg)) {
       st.removeProject(id);
+    }
+  }, []);
+
+  const removeGroup = useCallback((id: string) => {
+    const st = useWorkspace.getState();
+    const group = st.groups.find((g) => g.id === id);
+    if (!group) {
+      return;
+    }
+    const count = st.projects.filter((p) => p.groupId === id).length;
+    if (count === 0 || window.confirm(`Delete the group "${group.name}"?\nIts ${count} project(s) stay in the sidebar.`)) {
+      st.removeGroup(id);
     }
   }, []);
 
@@ -208,6 +228,7 @@ export function App() {
       )}
       {ws.sidebarVisible && (
         <Sidebar
+          groups={ws.groups}
           projects={ws.projects}
           peacock={ws.peacock}
           tabs={ws.tabs}
@@ -224,7 +245,12 @@ export function App() {
             refocus();
           }}
           onRemoveProject={removeProject}
-          onMoveProject={ws.moveProject}
+          onPlaceProject={ws.placeProject}
+          onAddGroup={() => ws.addGroup()}
+          onRenameGroup={ws.renameGroup}
+          onRemoveGroup={removeGroup}
+          onToggleGroupCollapsed={ws.toggleGroupCollapsed}
+          onMoveGroup={ws.moveGroup}
           onNewTerminal={newTerminal}
           onOpenClaude={openClaude}
           onActivateTab={(id) => {
@@ -248,21 +274,24 @@ export function App() {
         />
       )}
       <div className="main-column">
-        <TabBar
-          tabs={groupTabs}
-          projects={ws.projects}
-          peacock={ws.peacock}
-          activeId={ws.activeTabId}
-          onColorMenu={(id, x, y) => setPicker({ kind: 'tab', id, x, y })}
-          onActivate={(id) => {
-            ws.activate(id);
-            refocus();
-          }}
-          onClose={closeTab}
-          onRename={ws.rename}
-          onNew={() => newTerminal()}
-          onOpenClaude={() => openClaude()}
-        />
+        <div className="top-bar">
+          <TabBar
+            tabs={groupTabs}
+            projects={ws.projects}
+            peacock={ws.peacock}
+            activeId={ws.activeTabId}
+            onColorMenu={(id, x, y) => setPicker({ kind: 'tab', id, x, y })}
+            onActivate={(id) => {
+              ws.activate(id);
+              refocus();
+            }}
+            onClose={closeTab}
+            onRename={ws.rename}
+            onNew={() => newTerminal()}
+            onOpenClaude={() => openClaude()}
+          />
+          <AppMenu onAbout={() => setAboutOpen(true)} onClosed={refocus} />
+        </div>
         <main className="terminal-area">
           {ws.tabs
             .filter((tab) => tab.started && tab.kind === 'file' && tab.filePath)
@@ -349,7 +378,29 @@ export function App() {
           )}
         </main>
       </div>
-      {picker && (() => {
+      {picker?.kind === 'group' && (() => {
+        const group = ws.groups.find((g) => g.id === picker.id);
+        if (!group) {
+          return null;
+        }
+        return (
+          <ColorPicker
+            x={picker.x}
+            y={picker.y}
+            title={`Group color: ${group.name}`}
+            value={group.color}
+            clearLabel="No color"
+            clearDisabled={!group.color}
+            onPick={(color) => {
+              setPicker(undefined);
+              refocus();
+              ws.setGroupColor(group.id, color);
+            }}
+            onClose={closePicker}
+          />
+        );
+      })()}
+      {picker && picker.kind !== 'group' && (() => {
         const project = picker.kind === 'project' ? ws.projects.find((p) => p.id === picker.id) : undefined;
         const tab = picker.kind === 'tab' ? ws.tabs.find((x) => x.id === picker.id) : undefined;
         if (!project && !tab) {
@@ -397,6 +448,15 @@ export function App() {
           />
         );
       })()}
+      {aboutOpen && (
+        <AboutDialog
+          versions={versions}
+          onClose={() => {
+            setAboutOpen(false);
+            refocus();
+          }}
+        />
+      )}
       <footer className="status-bar">
         {(activeTab?.kind === 'file' || activeTab?.kind === 'diff') && (
           <span className="status-file" title={activeTab.filePath}>
