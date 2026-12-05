@@ -139,8 +139,9 @@ export function TerminalView(props: Props) {
       }
     });
 
-    // Copy/paste: Ctrl+Shift+C / Ctrl+Shift+V. Ctrl+C copies only when there is a selection;
-    // otherwise it goes to the PTY as ^C (SIGINT).
+    // Copy/paste: Ctrl+Shift+C / Ctrl+Shift+V, plus Ctrl+V like Windows Terminal and VS Code.
+    // Ctrl+C copies only when there is a selection; otherwise it goes to the PTY as ^C (SIGINT).
+    // Alt+V passes through: it is Claude Code's image-paste key on Windows (it reads images only).
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') {
         return true;
@@ -154,7 +155,7 @@ export function TerminalView(props: Props) {
         ev.preventDefault();
         return false;
       }
-      if (ev.ctrlKey && ev.shiftKey && !ev.altKey && key === 'v') {
+      if (ev.ctrlKey && !ev.altKey && !ev.metaKey && key === 'v') {
         void window.nterm.clipboard.readText().then((text) => {
           if (text) {
             term.paste(text);

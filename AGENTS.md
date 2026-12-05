@@ -268,7 +268,7 @@ Bump `version` and write a migration whenever the schema changes.
 | Ctrl+T | New tab in the current project |
 | Ctrl+W | Close tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
-| Ctrl+Shift+C / V | Copy / paste |
+| Ctrl+Shift+C / V, Ctrl+V | Copy / paste (Ctrl+V pastes text like Windows Terminal; Alt+V stays Claude Code's image paste) |
 | Ctrl+Shift+L | Open Claude here |
 | Ctrl+B | Toggle sidebar |
 

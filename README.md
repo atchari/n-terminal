@@ -65,7 +65,7 @@ If `node-pty` fails to load after an Electron upgrade, run `npm run rebuild`.
 | `Ctrl+T` | New terminal in the current project |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
-| `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / paste |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` or `Ctrl+V` | Copy / paste text (`Alt+V` is Claude Code's image paste) |
 | `Ctrl+Shift+L` | Open Claude here |
 | `Ctrl+B` | Toggle the sidebar |
 | `Ctrl+S` | Save the open file |
